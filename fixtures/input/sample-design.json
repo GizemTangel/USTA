@@ -1,0 +1,16 @@
+{
+  "study_design": "kesitsel",
+  "sample_size": 187,
+  "variables": {
+    "dependent": "implant başarısı",
+    "independent": ["diyabet", "sigara"]
+  },
+  "selected_scales": ["OHIP-14"],
+  "survey_url": null,
+  "pico": {
+    "P": "Tip 2 diyabetli hastalar",
+    "I": "Sigara içme",
+    "C": "Sigara içmeyen diyabetliler",
+    "O": "12 aylık implant başarı oranı"
+  }
+}

@@ -1,0 +1,4 @@
+Binary logistic regression:
+Sigara + diyabet OR: 2.8 (95% CI: 1.4-5.6, p<0.001)
+Yalnızca sigara OR: 1.5 (p=0.12)
+Yalnızca diyabet OR: 1.9 (p=0.04)

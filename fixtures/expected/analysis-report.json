@@ -1,0 +1,13 @@
+{
+  "recommended_test": "binary_logistic_regression",
+  "rationale": "Outcome binary; bağımsız değişkenler kategorik ve sürekli karışık",
+  "interpretation": {
+    "primary_finding": "Kombine etki (OR: 2.8, p<0.001) istatistiksel olarak anlamlı",
+    "secondary_findings": [
+      "Sigara tek başına anlamlı değil (OR: 1.5, p=0.12)",
+      "Diyabet tek başına sınırda anlamlı (OR: 1.9, p=0.04)"
+    ],
+    "clinical_note": "İki faktörün sinerjistik etkisi additive etkiyi aşıyor"
+  },
+  "artifact": "output/analysis-report.json"
+}
