@@ -76,6 +76,35 @@ function cleanJSONStructure(jsonStr: string): string {
   return result;
 }
 
+/**
+ * Model çıktısında kaçış biçiminde kalan HTML karakter kodlarını ("Pilates&#39;in", "&amp;") düz metne çevirir.
+ * Yalnızca metin değerlerine uygulanır; JSON yapısını bozmaz.
+ */
+export function decodeHtmlEntities(text: string): string {
+  if (!text || text.indexOf("&") === -1) return text;
+  return text
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+/** Ayrıştırılmış JSON içindeki tüm metin değerlerinde decodeHtmlEntities uygular */
+export function decodeEntitiesDeep<T>(value: T): T {
+  if (typeof value === "string") return decodeHtmlEntities(value) as unknown as T;
+  if (Array.isArray(value)) return value.map((v) => decodeEntitiesDeep(v)) as unknown as T;
+  if (value && typeof value === "object") {
+    const out: any = {};
+    for (const [k, v] of Object.entries(value as any)) out[k] = decodeEntitiesDeep(v);
+    return out;
+  }
+  return value;
+}
+
 export function repairAndParseJSON(raw: string): any {
   let cleaned = raw.trim();
 
@@ -94,13 +123,13 @@ export function repairAndParseJSON(raw: string): any {
 
   // 3. Try parsing the clean JSON
   try {
-    return JSON.parse(cleaned);
+    return decodeEntitiesDeep(JSON.parse(cleaned));
   } catch (err) {
     // 4. If it fails, apply minimal safe repairs:
     const repaired = cleanJSONStructure(cleaned);
 
     try {
-      return JSON.parse(repaired);
+      return decodeEntitiesDeep(JSON.parse(repaired));
     } catch (innerErr) {
       console.error("JSON repair failed. Cleaned string:", cleaned);
       console.error("Repaired string was:", repaired);

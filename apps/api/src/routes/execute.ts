@@ -1,7 +1,7 @@
 import { Router } from "express";
 import * as fs from "fs";
 import * as path from "path";
-import { buildExecutePrompt, assembleAnalysisReport } from "@nokta/execute";
+import { buildExecutePrompt, assembleAnalysisReport, detectDataProvenance, sanitizeExecuteChatContent, ensureUnitOrScaleNote } from "@nokta/execute";
 import {
   ProviderFactory,
   AIProvider,
@@ -9,6 +9,7 @@ import {
   ContextManager,
   repairAndParseJSON,
 } from "@nokta/orchestrator";
+import { recordPhase } from "../db";
 
 export const executeRouter = Router();
 
@@ -46,6 +47,7 @@ executeRouter.post("/", async (req, res) => {
       promptContext = `\n\n[Previous Phase Context from project-memory.json]:\n${JSON.stringify({
         decisions: memory.decisions,
         gap_score: memory.gap_score,
+        seed_papers: memory.seed_papers,
         evidence_table: memory.evidence_table,
         manuscript_outline: memory.manuscript_outline
       }, null, 2)}`;
@@ -63,10 +65,32 @@ executeRouter.post("/", async (req, res) => {
 
     if (!parsed.artifact) throw new ArtifactMissingError();
 
-    const artifactWithPath = {
+    // data_provenance kararı yalnızca deterministik kodla verilir; modelin döndürdüğü değer varsa yok sayılıp ezilir
+    const dataProvenance: "user_supplied" | "projected" = detectDataProvenance(analysisInput);
+
+    let chatContent = sanitizeExecuteChatContent(parsed.content || "Analiz yorumu tamamlandı.", !!finalContext);
+    let needsReview = !finalContext;
+
+    if (dataProvenance === "projected") {
+      needsReview = true;
+      const disclaimer = "Gerçek analiz sonucu girilmedi; bu bir tahmindir.";
+      if (!chatContent.includes("Gerçek analiz sonucu girilmedi")) {
+        chatContent = `${disclaimer} ${chatContent}`.trim();
+      }
+    } else {
+      // Kullanıcı gerçek sonuç girdiyse modelin yanlışlıkla eklediği "tahmin" uyarısı temizlenir
+      chatContent = chatContent
+        .replace(/Gerçek analiz sonucu girilmedi[;,.]?\s*(?:bu bir tahmindir\.?)?\s*/gi, "")
+        .trim() || "Analiz yorumu tamamlandı.";
+    }
+
+    let artifactWithPath = {
       ...parsed.artifact,
+      data_provenance: dataProvenance,
       artifact: outputPath,
     };
+    // Birim notu yalnızca kullanıcı gerçek sonuç girdiyse anlamlıdır; analiz planında eklenmez
+    if (dataProvenance === "user_supplied") artifactWithPath = ensureUnitOrScaleNote(artifactWithPath, analysisInput);
 
     assembleAnalysisReport(artifactWithPath, outputPath);
 
@@ -84,15 +108,24 @@ executeRouter.post("/", async (req, res) => {
         manuscript_md: memory?.artifacts.manuscript_md ?? null,
       },
       gap_score: memory?.gap_score ?? null,
+      seed_papers: memory?.seed_papers ?? null,
       evidence_table: memory?.evidence_table ?? null,
       manuscript_outline: memory?.manuscript_outline ?? null,
       audit_report: memory?.audit_report ?? null,
+      data_provenance: dataProvenance,
+    });
+
+    await recordPhase({
+      projectId: memory?.project_id,
+      phase: "EXECUTE",
+      provider: provider ?? null,
+      content: { content: chatContent, artifact: artifactWithPath, data_provenance: dataProvenance },
     });
 
     res.json({
-      content: parsed.content,
+      content: chatContent,
       choices: parsed.choices,
-      needs_review: !finalContext,
+      needs_review: needsReview,
       artifact: artifactWithPath,
       artifactPath: outputPath,
       sourceDesignPath: designJsonPath ?? null,

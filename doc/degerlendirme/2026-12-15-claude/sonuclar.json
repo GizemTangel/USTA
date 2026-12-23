@@ -1,0 +1,59 @@
+[
+  {
+    "topic": "Üniversite öğrencilerinde sosyal medya kullanım süresi ile uyku kalitesi arasındaki ilişki",
+    "single": {
+      "words": 1807,
+      "truncation": [
+        "\"tartışma\" bölümü yok",
+        "\"sonuç\" bölümü yok",
+        "metin yarım cümleyle bitiyor"
+      ],
+      "fakeNumeric": [],
+      "unsupported": [],
+      "references": {
+        "total": 8,
+        "withDoi": 8,
+        "foundInPubMed": 8
+      },
+      "parseErrors": 0,
+      "sampleSize": 340,
+      "sampleSizeConsistent": true,
+      "seconds": 67.238
+    },
+    "usta": {
+      "words": 3148,
+      "truncation": [],
+      "fakeNumeric": [],
+      "unsupported": [],
+      "references": {
+        "total": 8,
+        "withDoi": 8,
+        "foundInPubMed": 8
+      },
+      "parseErrors": 0,
+      "sampleSize": 340,
+      "sampleSizeConsistent": true,
+      "seconds": 309.62
+    },
+    "free": {
+      "words": 947,
+      "truncation": [
+        "\"tartışma\" bölümü yok",
+        "\"sonuç\" bölümü yok",
+        "\"kaynaklar\" bölümü yok",
+        "metin yarım cümleyle bitiyor"
+      ],
+      "fakeNumeric": [],
+      "unsupported": [],
+      "references": {
+        "total": 0,
+        "withDoi": 0,
+        "foundInPubMed": 0
+      },
+      "parseErrors": 0,
+      "sampleSize": 500,
+      "sampleSizeConsistent": true,
+      "seconds": 77.48
+    }
+  }
+]

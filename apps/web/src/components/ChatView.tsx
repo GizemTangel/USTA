@@ -1,9 +1,20 @@
 import { useState, useRef, useEffect } from "react";
+import type React from "react";
 import type { Phase, Message } from "../types";
 import { api } from "../api";
+import { HitlModal } from "./HitlModal";
+import { renderAsync } from "docx-preview";
+import { ManuscriptEditor, syncProposalNote } from "./ManuscriptEditor";
+import { ArtifactSummary } from "./ArtifactSummary";
+import { PROVIDERS } from "../providers";
+import UstaMascot from "./UstaMascot";
 
 interface Props {
   phase: Phase;
+  provider: string;
+  onProviderChange: (provider: string) => void;
+  /** Ana sayfada yazılan konu: Keşfet adımında otomatik olarak ilk mesaj olarak gönderilir */
+  initialTopic?: string;
   onBack: () => void;
   onPhaseChange: (phase: Phase) => void;
 }
@@ -18,62 +29,19 @@ const phaseConfig: Record<Phase, { color: string; colorLight: string; colorMid: 
 const phases: Phase[] = ["DISCOVER", "DESIGN", "EXECUTE", "PUBLISH"];
 
 const welcomeMessages: Record<Phase, string> = {
-  DISCOVER: "Hoş geldiniz. Araştırmak istediğiniz konuyu veya anahtar kelimeleri yazın. Örnek: \"diyabet ve implant başarı oranı\"",
-  DESIGN:   "DESIGN fazına hoş geldiniz. idea.md içeriğinizi yapıştırın, çalışma protokolünüzü birlikte oluşturalım.",
-  EXECUTE:  "EXECUTE fazına hoş geldiniz. Analiz sonuçlarınızı yapıştırın, istatistiksel yorumu birlikte yapalım.",
-  PUBLISH:  "PUBLISH fazına hoş geldiniz. Tüm faz çıktılarınızı girin, IMRAD manuscript taslağını oluşturalım.",
+  DISCOVER: "Hoş geldin! Ben Usta. Konunu getir, tezini birlikte ustalıkla işleyelim. Araştırmak istediğin konuyu ya da birkaç anahtar kelimeyi yazman yeterli, örneğin \"diyabet ve implant başarı oranı\".",
+  DESIGN:   "Hoş geldin! Ben Usta. Tasarla adımındayız: araştırma sorunu ya da fikrini getir, çalışma protokolünü birlikte sağlam temellere oturtalım.",
+  EXECUTE:  "Hoş geldin! Ben Usta. Uygula adımındayız: analiz sonuçlarını getir, istatistiksel yorumu birlikte yapalım. Sonucun henüz yoksa analiz planını hazırlarım.",
+  PUBLISH:  "Hoş geldin! Ben Usta. Son adımdayız: önceki adımların çıktılarını getir, makaleni bölüm bölüm birlikte işleyelim.",
 };
 
 function generateId() {
   return Math.random().toString(36).slice(2);
 }
 
-function PhaseIcon({ phase }: { phase: Phase }) {
-  if (phase === "DISCOVER") return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
-    </svg>
-  );
-  if (phase === "DESIGN") return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M9 21V9" />
-    </svg>
-  );
-  if (phase === "EXECUTE") return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" />
-    </svg>
-  );
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" />
-    </svg>
-  );
-}
 
-function CheckIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  );
-}
 
-function CircleIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-    </svg>
-  );
-}
 
-function ArrowLeftIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
-    </svg>
-  );
-}
 
 function CopyIcon() {
   return (
@@ -99,15 +67,49 @@ function SendIcon() {
   );
 }
 
-function FileIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" />
-    </svg>
-  );
+
+/**
+ * Model yanıtlarında geçebilecek iç adları (DESIGN fazı, idea.md vb.) kullanıcıya gösterilen Türkçe adlarla değiştirir.
+ * Ekler korunur: "DESIGN fazındaki" → "Tasarla adımındaki".
+ */
+const PHASE_NAMES_TR: Record<string, string> = { DISCOVER: "Keşfet", DESIGN: "Tasarla", EXECUTE: "Uygula", PUBLISH: "Yayınla" };
+const FILE_NAMES_TR: [RegExp, string][] = [
+  [/\bidea\.md\b/g, "araştırma fikri"],
+  [/\bdesign\.json\b/g, "çalışma tasarımı"],
+  [/\banalysis-report\.json\b/g, "analiz raporu"],
+  [/\bmanuscript\.md\b/g, "makale taslağı"],
+];
+function friendlyText(text: string): string {
+  let out = text.replace(/\b(DISCOVER|DESIGN|EXECUTE|PUBLISH)\s+faz(\p{L}*)/gu, (_m, ph: string, suffix: string) => `${PHASE_NAMES_TR[ph]} adım${suffix}`);
+  for (const [re, tr] of FILE_NAMES_TR) out = out.replace(re, tr);
+  return out;
 }
 
-export function ChatView({ phase, onBack, onPhaseChange }: Props) {
+/** Her fazda yalnızca gerçekten bağlı (çalışan) eylemler buton olarak gösterilir */
+const PHASE_ACTIONS: Record<Phase, string[]> = {
+  DISCOVER: ["Tasarla adımına geç", "PICO'yu düzenle"],
+  DESIGN: ["Uygula adımına geç", "Tasarımı düzenle"],
+  EXECUTE: ["Yayınla adımına geç", "Yorumu düzenle"],
+  PUBLISH: ["Makaleyi yeniden üret", "Word olarak indir"],
+};
+
+/** Modelin ürettiği seçeneklerden sabit eylemlerle çakışanları ayıklar; kalanlar öneri olarak gösterilir */
+function modelSuggestions(choices: unknown, phaseFor: Phase): string[] {
+  if (!Array.isArray(choices)) return [];
+  const fixed = PHASE_ACTIONS[phaseFor].map(a => a.toLowerCase());
+  return choices
+    .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+    .filter(c => !fixed.some(f => c.toLowerCase().includes(f) || f.includes(c.toLowerCase())))
+    .filter(c => !/(faz|adım)(ın)?a geç|onayla$/i.test(c))
+    .slice(0, 4);
+}
+
+/** Mesaj kutusuna yazılan faz geçiş komutları API'ye analiz girdisi olarak gönderilmez */
+function isNavigationCommand(text: string): boolean {
+  return /^(design|execute|publish)\s+faz(ın)?a\s+geç/i.test(text.trim()) || /^(tasarla|uygula|yayınla)\s+adım(ın)?a\s+geç/i.test(text.trim()) || /^makaleyi yeniden üret$/i.test(text.trim());
+}
+
+export function ChatView({ phase, provider: selectedProvider, onProviderChange: setSelectedProvider, initialTopic, onBack, onPhaseChange }: Props) {
   const cfg = phaseConfig[phase];
   const currentIdx = phases.indexOf(phase);
 
@@ -121,9 +123,27 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
   const [loading, setLoading] = useState(false);
   const [artifacts, setArtifacts] = useState<Record<string, string | object>>({});
   const [copied, setCopied] = useState<string | null>(null);
-  const [selectedProvider, setSelectedProvider] = useState<string>("mock");
+  // Dergi şablonu (İP 4): makale bu biçime göre üretilir
+  const [journalStyle, setJournalStyle] = useState<string>("vancouver");
   const [manuscriptText, setManuscriptText] = useState<string>("");
-  const [isPreviewDark, setIsPreviewDark] = useState<boolean>(true);
+  // Ekrandaki makalenin hangi dergi biçiminde olduğu ve o biçim uygulandığı andaki metin (düzenleme var mı diye bakmak için)
+  const [appliedStyle, setAppliedStyle] = useState<string>("vancouver");
+  const styledText = useRef<string>("");
+  const [restyling, setRestyling] = useState(false);
+  const [hitlModalOpen, setHitlModalOpen] = useState(false);
+  const [selectedHitlArtifact, setSelectedHitlArtifact] = useState<any>(null);
+  const [downloadingDocx, setDownloadingDocx] = useState(false);
+  // Makale paneli: Önizleme / Düzenle (canlı önizlemeli) / Word görünümü
+  const [viewMode, setViewMode] = useState<"preview" | "word">("preview");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [savedText, setSavedText] = useState<string>("");
+  const [saving, setSaving] = useState(false);
+  const [saveInfo, setSaveInfo] = useState<string | null>(null);
+  const [wordLoading, setWordLoading] = useState(false);
+  const [wordError, setWordError] = useState<string | null>(null);
+  const wordContainerRef = useRef<HTMLDivElement>(null);
+  const isDirty = !!manuscriptText && manuscriptText !== savedText;
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -131,15 +151,163 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // Word görünümü: güncel metinden .docx üretilir ve tarayıcıda sayfalı olarak gösterilir
+  useEffect(() => {
+    if (viewMode !== "word" || !manuscriptText) return;
+    let cancelled = false;
+    setWordLoading(true);
+    setWordError(null);
+    api
+      .downloadDocx(manuscriptText)
+      .then(async (res) => {
+        if (cancelled || !wordContainerRef.current) return;
+        wordContainerRef.current.innerHTML = "";
+        await renderAsync(res.data, wordContainerRef.current, undefined, {
+          className: "docx",
+          inWrapper: true,
+          ignoreWidth: false,
+          ignoreHeight: false,
+          breakPages: true,
+        });
+      })
+      .catch((err) => !cancelled && setWordError(`Word görünümü oluşturulamadı: ${err?.message ?? err}`))
+      .finally(() => !cancelled && setWordLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, manuscriptText]);
+
+  const handleSaveManuscript = async (override?: string) => {
+    // Öneri sayısı notu, kaydedilen metindeki güncel sayıya eşitlenir
+    const text = syncProposalNote(typeof override === "string" ? override : manuscriptText);
+    if (!text.trim()) return;
+    try {
+      setSaving(true);
+      await api.saveManuscript(text);
+      setManuscriptText(text);
+      setSavedText(text);
+      setSaveInfo("Kaydedildi");
+      setTimeout(() => setSaveInfo(null), 2500);
+    } catch (err: any) {
+      setSaveInfo(`Kaydedilemedi: ${err?.message ?? err}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const JOURNAL_NAMES: Record<string, string> = { vancouver: "Vancouver", apa7: "APA 7", ieee: "IEEE" };
+
+  /** Dergi biçimi seçimi: makale varsa yeniden üretmeden yeni biçime çevrilir */
+  const handleJournalChange = async (next: string) => {
+    setJournalStyle(next);
+    if (!manuscriptText || next === appliedStyle) return;
+    const edited = manuscriptText !== styledText.current;
+    if (edited && appliedStyle !== "vancouver") {
+      const ok = window.confirm(
+        `Makalede yaptığın düzenlemeler ${JOURNAL_NAMES[appliedStyle]} biçiminde. ${JOURNAL_NAMES[next]} biçimine geçince bu düzenlemeler kaybolur ve makale üretildiği haline döner. Devam edilsin mi?`
+      );
+      if (!ok) {
+        setJournalStyle(appliedStyle);
+        return;
+      }
+    }
+    try {
+      setRestyling(true);
+      const res = (await api.restyleManuscript(next, appliedStyle, manuscriptText)).data;
+      setManuscriptText(res.content);
+      setSavedText(res.content);
+      setAppliedStyle(next);
+      styledText.current = res.content;
+      setMessages(prev => [...prev, {
+        id: generateId(),
+        role: "nokta",
+        content: `Makaleyi ${JOURNAL_NAMES[next]} biçimine çevirdim: atıflar, kaynakça${next === "ieee" ? " ve başlık numaraları" : ""} güncellendi.`,
+        timestamp: new Date(),
+      }]);
+    } catch (err: any) {
+      setJournalStyle(appliedStyle);
+      setMessages(prev => [...prev, {
+        id: generateId(),
+        role: "nokta",
+        content: `Biçim değiştirilemedi: ${err.response?.data?.error || err.message}`,
+        timestamp: new Date(),
+      }]);
+    } finally {
+      setRestyling(false);
+    }
+  };
+
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopied(id);
     setTimeout(() => setCopied(null), 2000);
   };
 
+  const handleDownloadDocx = async (override?: string) => {
+    const text = typeof override === "string" ? override : manuscriptText;
+    if (!text && !artifacts.PUBLISH) return;
+    try {
+      setDownloadingDocx(true);
+      const res = await api.downloadDocx(text);
+      const blob = new Blob([res.data], {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", "manuscript.docx");
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(`DOCX İndirme Hatası: ${err.message}`);
+    } finally {
+      setDownloadingDocx(false);
+    }
+  };
+
+  const handleHitlSave = async (updatedData: any) => {
+    try {
+      setLoading(true);
+      const res = (await api.review(phase, updatedData)).data;
+      if (res.artifact) {
+        setArtifacts(prev => ({ ...prev, [phase]: res.artifact }));
+        setSelectedHitlArtifact(res.artifact);
+      }
+      setMessages(prev => [
+        ...prev,
+        {
+          id: generateId(),
+          role: "nokta",
+          content: `🛡️ ${res.message || "Düzeltmelerini kaydettim; bundan sonraki adımlarda bunları esas alacağım."}`,
+          artifact: res.artifact,
+          artifactLabel: phaseConfig[phase].artifact,
+          timestamp: new Date(),
+        },
+      ]);
+    } catch (err: any) {
+      setMessages(prev => [
+        ...prev,
+        {
+          id: generateId(),
+          role: "nokta",
+          content: `Hata: ${err.response?.data?.error || err.message}`,
+          timestamp: new Date(),
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const sendMessage = async (text: string) => {
     if (!text.trim() || loading) return;
     setInput("");
+    if (isNavigationCommand(text)) {
+      await handleChoice(text);
+      return;
+    }
 
     const userMsg: Message = { id: generateId(), role: "user", content: text, timestamp: new Date() };
     setMessages(prev => [...prev, userMsg]);
@@ -152,7 +320,7 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
       else if (phase === "EXECUTE") response = (await api.execute(text, undefined, selectedProvider)).data;
       else {
         const parts = text.split("---");
-        response = (await api.publish(parts[0] || text, parts[1] || "", parts[2] || "", selectedProvider)).data;
+        response = (await api.publish(parts[0] || text, parts[1] || "", parts[2] || "", selectedProvider, "chunked", journalStyle)).data;
       }
 
       if (response.artifact) {
@@ -161,19 +329,23 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
 
       if (phase === "PUBLISH" && response.content) {
         setManuscriptText(response.content);
+        setSavedText(response.content);
+        setAppliedStyle(journalStyle);
+        styledText.current = response.content;
       }
 
       const nektaMsg: Message = {
-  id: generateId(),
-  role: "nokta",
-  content: response.content || "İşlem tamamlandı.",
-  choices: response.choices,
-  artifact: response.artifact,
-  artifactLabel: phaseConfig[phase].artifact,
-  ethics_warning: response.ethics_warning,
-  needs_review: response.needs_review,
-  timestamp: new Date(),
-};
+        id: generateId(),
+        role: "nokta",
+        content: phase === "PUBLISH" ? summarizePublish(response) : (response.content || "İşlem tamamlandı."),
+        choices: PHASE_ACTIONS[phase],
+        suggestions: modelSuggestions(response.choices, phase),
+        artifact: phase === "PUBLISH" ? (response.content || response.artifact) : response.artifact,
+        artifactLabel: phaseConfig[phase].artifact,
+        ethics_warning: response.ethics_warning,
+        needs_review: response.needs_review,
+        timestamp: new Date(),
+      };
       setMessages(prev => [...prev, nektaMsg]);
     } catch (err: any) {
       setMessages(prev => [...prev, {
@@ -186,224 +358,230 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
       setLoading(false);
     }
   };
- const handleChoice = async (choice: string) => {
-  const choiceMsg: Message = {
-    id: generateId(),
-    role: "user",
-    content: choice,
-    timestamp: new Date(),
-  };
 
-  setMessages(prev => [...prev, choiceMsg]);
-  const normalized = choice.trim().toLowerCase();
+  const handleChoice = async (choice: string) => {
+    const choiceMsg: Message = {
+      id: generateId(),
+      role: "user",
+      content: choice,
+      timestamp: new Date(),
+    };
 
-  if (normalized.includes("sorusunu onayla") || normalized.includes("confirm research")) {
-    setMessages(prev => [
-      ...prev,
-      {
-        id: generateId(),
-        role: "nokta",
-        content: "Araştırma sorusu onaylandı. DESIGN fazına geçebilirsiniz.",
-        timestamp: new Date(),
-      },
-    ]);
-    return;
-  }
+    setMessages(prev => [...prev, choiceMsg]);
+    const normalized = choice.trim().toLowerCase();
 
-  if (normalized.includes("pico'yu düzenle") || normalized.includes("edit pico")) {
-    setMessages(prev => [
-      ...prev,
-      {
-        id: generateId(),
-        role: "nokta",
-        content: "Lütfen değiştirmek istediğiniz PICO bileşenini yazın.",
-        timestamp: new Date(),
-      },
-    ]);
-    return;
-  }
-
-  if (normalized.includes("design faz") || normalized.includes("design phase")) {
-    setLoading(true);
-
-    try {
-      const response = (await api.design("", selectedProvider)).data;
-
-      if (response.artifact) {
-        setArtifacts(prev => ({ ...prev, DESIGN: response.artifact }));
-      }
-
-      setMessages(prev => [
-        ...prev,
-        {
-  id: generateId(),
-  role: "nokta",
-  content: response.content || "DESIGN fazı tamamlandı.",
-  choices: response.choices,
-  artifact: response.artifact,
-  artifactLabel: "design.json",
-  ethics_warning: response.ethics_warning,
-  needs_review: response.needs_review,
-  timestamp: new Date(),
-},
-      ]);
-
-      onPhaseChange("DESIGN");
-    } catch (err: any) {
+    if (normalized.includes("sorusunu onayla") || normalized.includes("confirm research")) {
       setMessages(prev => [
         ...prev,
         {
           id: generateId(),
           role: "nokta",
-          content: `Hata: ${err.response?.data?.error || err.message}`,
+          content: "Araştırma sorun onaylandı, sağlam bir temel oldu. Hazırsan Tasarla adımına geçelim.",
           timestamp: new Date(),
         },
       ]);
-    } finally {
-      setLoading(false);
+      return;
     }
 
-    return;
-  }
+    if (normalized.includes("pico'yu düzenle") || normalized.includes("edit pico")) {
+      setSelectedHitlArtifact(artifacts.DISCOVER || messages.find(m => m.artifact)?.artifact);
+      setHitlModalOpen(true);
+      return;
+    }
 
-  if (normalized.includes("execute faz") || normalized.includes("execute phase")) {
-    setLoading(true);
+    if (normalized.includes("tasarla adım") || normalized.includes("design faz") || normalized.includes("design phase")) {
+      setLoading(true);
 
-    try {
-      const response = (await api.execute("Örnek analiz verisi: Çalışma tasarımı başarıyla tamamlandı.", undefined, selectedProvider)).data;
+      try {
+        const response = (await api.design("", selectedProvider)).data;
 
-      if (response.artifact) {
-        setArtifacts(prev => ({ ...prev, EXECUTE: response.artifact }));
+        if (response.artifact) {
+          setArtifacts(prev => ({ ...prev, DESIGN: response.artifact }));
+        }
+
+        setMessages(prev => [
+          ...prev,
+          {
+            id: generateId(),
+            role: "nokta",
+            content: response.content || "Tasarla adımı tamamlandı.",
+            choices: PHASE_ACTIONS.DESIGN,
+            suggestions: modelSuggestions(response.choices, "DESIGN"),
+            artifact: response.artifact,
+            artifactLabel: "design.json",
+            ethics_warning: response.ethics_warning,
+            needs_review: response.needs_review,
+            timestamp: new Date(),
+          },
+        ]);
+
+        onPhaseChange("DESIGN");
+      } catch (err: any) {
+        setMessages(prev => [
+          ...prev,
+          {
+            id: generateId(),
+            role: "nokta",
+            content: `Hata: ${err.response?.data?.error || err.message}`,
+            timestamp: new Date(),
+          },
+        ]);
+      } finally {
+        setLoading(false);
       }
 
+      return;
+    }
+
+    if (normalized.includes("uygula adım") || normalized.includes("execute faz") || normalized.includes("execute phase")) {
+      setLoading(true);
+
+      try {
+        const response = (await api.execute("Henüz gerçek analiz sonucu girilmedi. Tasarıma uygun istatistiksel analiz planını ve raporlama çerçevesini hazırla.", undefined, selectedProvider)).data;
+
+        if (response.artifact) {
+          setArtifacts(prev => ({ ...prev, EXECUTE: response.artifact }));
+        }
+
+        setMessages(prev => [
+          ...prev,
+          {
+            id: generateId(),
+            role: "nokta",
+            content: (response.content || "Uygula adımı tamamlandı.") + "\n\nGerçek analiz sonuçların varsa (ör. grup ortalamaları ve SS, ortalama fark/OR/RR, %95 GA, p) mesaj kutusuna yazıp gönder; rapor bu verilere göre yeniden üretilir.",
+            choices: PHASE_ACTIONS.EXECUTE,
+            suggestions: modelSuggestions(response.choices, "EXECUTE"),
+            artifact: response.artifact,
+            artifactLabel: "analysis-report.json",
+            needs_review: response.needs_review,
+            timestamp: new Date(),
+          },
+        ]);
+
+        onPhaseChange("EXECUTE");
+      } catch (err: any) {
+        setMessages(prev => [
+          ...prev,
+          {
+            id: generateId(),
+            role: "nokta",
+            content: `Hata: ${err.response?.data?.error || err.message}`,
+            timestamp: new Date(),
+          },
+        ]);
+      } finally {
+        setLoading(false);
+      }
+
+      return;
+    }
+
+    if (normalized.includes("tasarımı onayla") || normalized.includes("confirm design")) {
       setMessages(prev => [
         ...prev,
         {
           id: generateId(),
           role: "nokta",
-          content: response.content || "EXECUTE fazı tamamlandı.",
-          choices: response.choices,
-          artifact: response.artifact,
-          artifactLabel: "analysis-report.json",
-          needs_review: response.needs_review,
+          content: "Çalışma tasarımın onaylandı, eline sağlık! Uygula adımına geçiyoruz.",
           timestamp: new Date(),
         },
       ]);
 
       onPhaseChange("EXECUTE");
-    } catch (err: any) {
-      setMessages(prev => [
-        ...prev,
-        {
-          id: generateId(),
-          role: "nokta",
-          content: `Hata: ${err.response?.data?.error || err.message}`,
-          timestamp: new Date(),
-        },
-      ]);
-    } finally {
-      setLoading(false);
+      return;
     }
 
-    return;
-  }
-
-  if (normalized.includes("tasarımı onayla") || normalized.includes("confirm design")) {
-    setMessages(prev => [
-      ...prev,
-      {
-        id: generateId(),
-        role: "nokta",
-        content: "Çalışma tasarımı onaylandı. EXECUTE fazına geçiliyor.",
-        timestamp: new Date(),
-      },
-    ]);
-
-    onPhaseChange("EXECUTE");
-    return;
-  }
-
-  if (normalized.includes("örneklemi düzenle") || normalized.includes("edit sample")) {
-    setMessages(prev => [
-      ...prev,
-      {
-        id: generateId(),
-        role: "nokta",
-        content: "Lütfen örneklemle ilgili değiştirmek istediğiniz kısmı yazın.",
-        timestamp: new Date(),
-      },
-    ]);
-    return;
-  }
-
-  if (normalized.includes("raporu onayla") || normalized.includes("confirm report") || normalized.includes("publish faz") || normalized.includes("publish phase")) {
-    setLoading(true);
-
-    try {
-      const response = (await api.publish("", "", "", selectedProvider)).data;
-
-      if (response.artifact) {
-        setArtifacts(prev => ({ ...prev, PUBLISH: response.artifact }));
-      }
-
-      if (response.content) {
-        setManuscriptText(response.content);
-      }
-
-      setMessages(prev => [
-        ...prev,
-        {
-          id: generateId(),
-          role: "nokta",
-          content: response.content || "PUBLISH fazı tamamlandı. Makaleniz sağ panelde gösterilmektedir.",
-          choices: response.choices || ["Makaleyi yeniden üret", "Bölüm düzenle"],
-          artifact: response.artifact,
-          artifactLabel: "manuscript.md",
-          timestamp: new Date(),
-        },
-      ]);
-
-      onPhaseChange("PUBLISH");
-    } catch (err: any) {
-      setMessages(prev => [
-        ...prev,
-        {
-          id: generateId(),
-          role: "nokta",
-          content: `Hata: ${err.response?.data?.error || err.message}`,
-          timestamp: new Date(),
-        },
-      ]);
-    } finally {
-      setLoading(false);
+    if (normalized.includes("örneklemi düzenle") || normalized.includes("edit sample")) {
+      setSelectedHitlArtifact(artifacts.DESIGN || messages.find(m => m.artifact)?.artifact);
+      setHitlModalOpen(true);
+      return;
     }
 
-    return;
-  }
+    if (normalized.includes("word olarak indir")) {
+      await handleDownloadDocx();
+      return;
+    }
 
-  if (normalized.includes("yorumu düzenle") || normalized.includes("testi değiştir") || normalized.includes("edit interpretation")) {
+    if (normalized.includes("tasarımı düzenle")) {
+      setSelectedHitlArtifact(artifacts.DESIGN || messages.find(m => m.artifact)?.artifact);
+      setHitlModalOpen(true);
+      return;
+    }
+
+    if (normalized.includes("raporu onayla") || normalized.includes("confirm report") || normalized.includes("yayınla adım") || normalized.includes("publish faz") || normalized.includes("publish phase") || normalized.includes("makaleyi yeniden üret")) {
+      setLoading(true);
+
+      try {
+        const response = (await api.publish("", "", "", selectedProvider, "chunked", journalStyle)).data;
+
+        if (response.artifact) {
+          setArtifacts(prev => ({ ...prev, PUBLISH: response.artifact }));
+        }
+
+        if (response.content) {
+          setManuscriptText(response.content);
+          setSavedText(response.content);
+          setAppliedStyle(journalStyle);
+          styledText.current = response.content;
+        }
+
+        setMessages(prev => [
+          ...prev,
+          {
+            id: generateId(),
+            role: "nokta",
+            content: summarizePublish(response),
+            choices: PHASE_ACTIONS.PUBLISH,
+            artifact: response.content || response.artifact,
+            artifactLabel: "manuscript.md",
+            timestamp: new Date(),
+          },
+        ]);
+
+        onPhaseChange("PUBLISH");
+      } catch (err: any) {
+        setMessages(prev => [
+          ...prev,
+          {
+            id: generateId(),
+            role: "nokta",
+            content: `Hata: ${err.response?.data?.error || err.message}`,
+            timestamp: new Date(),
+          },
+        ]);
+      } finally {
+        setLoading(false);
+      }
+
+      return;
+    }
+
+    if (normalized.includes("yorumu düzenle") || normalized.includes("testi değiştir") || normalized.includes("edit interpretation")) {
+      setSelectedHitlArtifact(artifacts.EXECUTE || messages.find(m => m.artifact)?.artifact);
+      setHitlModalOpen(true);
+      return;
+    }
+
+    setInput(choice);
     setMessages(prev => [
       ...prev,
       {
         id: generateId(),
         role: "nokta",
-        content: "Lütfen değiştirmek istediğiniz analiz yorumu veya test bilgisini yazın.",
+        content: "Bu öneriyi mesaj kutusuna aldım; düzenleyip gönderirsen bu adımı birlikte yeniden işleriz.",
         timestamp: new Date(),
       },
     ]);
-    return;
-  }
+  };
 
-  setMessages(prev => [
-    ...prev,
-    {
-      id: generateId(),
-      role: "nokta",
-      content: "Bu seçenek için henüz bir orchestration action tanımlanmadı.",
-      timestamp: new Date(),
-    },
-  ]);
-};
+  // Ana sayfadan gelen konu bir kez, otomatik gönderilir (StrictMode'da çift çalışmayı ref engeller)
+  const initialSent = useRef(false);
+  useEffect(() => {
+    if (initialSent.current || !initialTopic || phase !== "DISCOVER") return;
+    initialSent.current = true;
+    sendMessage(initialTopic);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -412,231 +590,156 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
     }
   };
 
+  const ARTIFACT_NAMES: Record<string, string> = {
+    "idea.md": "Araştırma fikri",
+    "design.json": "Çalışma tasarımı",
+    "analysis-report.json": "Analiz raporu",
+    "manuscript.md": "Makale taslağı",
+  };
+  const stepSubtitle: Record<Phase, string> = {
+    DISCOVER: "Fikrini bir araştırma sorusuna dönüştürüyoruz",
+    DESIGN: "Desen, örneklem ve protokolü kuruyoruz",
+    EXECUTE: "Analizi seçip sonuçları yorumluyoruz",
+    PUBLISH: "Makaleni bölüm bölüm yazıyoruz",
+  };
+
   return (
-    <div className="flex h-screen overflow-hidden bg-[#f9f8f6]">
+    <div className="flex h-screen overflow-hidden bg-[#F6F5FB] text-[#14112B]">
 
-      {/* ── Sidebar ── */}
-      <aside className="w-64 bg-white border-r border-stone-200 flex flex-col flex-shrink-0">
-
-        {/* Logo */}
-        <div className="px-5 py-5 border-b border-stone-100">
-          <span className="text-lg font-black tracking-tight text-stone-900">
-            USTA<span style={{ color: cfg.color }}>.</span>
+      {/* ── Yan menü: adımlar (nokta her adımda büyür) ── */}
+      <aside className="w-60 bg-[#0E0B24] text-white flex flex-col flex-shrink-0 px-4 py-6 gap-8">
+        <button onClick={onBack} className="text-left px-2.5 flex flex-col gap-0.5 cursor-pointer" title="Ana sayfaya dön">
+          <span className="font-display text-2xl font-bold tracking-tight">
+            USTA<span className="text-[#FB923C]">.</span>
           </span>
-        </div>
+          <span className="text-xs text-[#C4BFE6]">Uzmanlık Sürecinde Tez Asistanı</span>
+        </button>
 
-        {/* Phase stepper */}
-        <nav className="flex-grow overflow-y-auto px-3 py-5">
-          <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-4 px-2">
-            Araştırma Fazları
-          </p>
-          <div className="space-y-1">
-            {phases.map((p, i) => {
-              const pcfg = phaseConfig[p];
-              const isActive = i === currentIdx;
-              const isDone = i < currentIdx;
-              
-              return (
-                <div
-                  key={p}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
-                    isActive
-                      ? "bg-stone-50"
-                      : isDone
-                      ? "opacity-70 hover:opacity-100 cursor-pointer hover:bg-stone-50"
-                      : "opacity-30"
-                  }`}
-                  style={isActive ? { borderLeft: `3px solid ${pcfg.color}` } : { borderLeft: "3px solid transparent" }}
-                >
-                  <span
-                    className={`flex-shrink-0 ${isDone ? "text-emerald-500" : isActive ? "" : "text-stone-400"}`}
-                    style={isActive ? { color: pcfg.color } : {}}
-                  >
-                    {isDone ? <CheckIcon /> : <CircleIcon />}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">{p}</p>
-                    <p className={`text-sm font-semibold truncate ${isActive ? "text-stone-900" : "text-stone-600"}`}>
-                      {pcfg.label}
-                    </p>
-                  </div>
-                  {isActive && (
+        <nav aria-label="Araştırma adımları" className="flex flex-col gap-1">
+          {phases.map((p, i) => {
+            const isActive = i === currentIdx;
+            const isDone = i < currentIdx;
+            const size = 10 + i * 4;
+            return (
+              <div
+                key={p}
+                aria-current={isActive ? "step" : undefined}
+                className={`flex items-center gap-3.5 px-2.5 py-3 rounded-xl ${isActive ? "bg-[#FB923C]/[0.14]" : ""} ${!isActive && !isDone ? "opacity-45" : ""}`}
+              >
+                <span className="w-[26px] h-[26px] flex items-center justify-center relative flex-shrink-0">
+                  {isActive ? (
+                    <>
+                      <span className="usta-halo absolute inset-0 rounded-full bg-[#FB923C]" />
+                      <span className="usta-breathe relative rounded-full bg-[#FB923C]" style={{ width: 18, height: 18 }} />
+                    </>
+                  ) : (
                     <span
-                      className="ml-auto flex-shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full"
-                      style={{ background: pcfg.colorLight, color: pcfg.color }}
-                    >
-                      Aktif
-                    </span>
+                      className="rounded-full box-border"
+                      style={{ width: size, height: size, background: isDone ? "#A78BFA" : "transparent", border: isDone ? "none" : "2px solid #4B4570" }}
+                    />
                   )}
-                </div>
-              );
-            })}
-          </div>
+                </span>
+                <span className={`text-[15px] ${isActive ? "font-bold" : "font-medium"}`}>{phaseConfig[p].label}</span>
+                {isDone && <span className="ml-auto text-[13px] text-[#A78BFA]">✓</span>}
+              </div>
+            );
+          })}
         </nav>
 
-        {/* Artifacts panel */}
-        <div className="px-3 py-4 border-t border-stone-100">
-          <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-3 px-2">
-            Artifact'lar
-          </p>
-          <div className="space-y-1">
-            {[
-              { label: "idea.md", key: "DISCOVER" as Phase },
-              { label: "design.json", key: "DESIGN" as Phase },
-              { label: "analysis-report.json", key: "EXECUTE" as Phase },
-              { label: "manuscript.md", key: "PUBLISH" as Phase },
-            ].map(({ label, key }) => {
-              const done = !!artifacts[key];
-              return (
-                <div
-                  key={label}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                    done ? "bg-emerald-50 text-emerald-700" : "text-stone-400"
-                  }`}
-                >
-                  <span className={done ? "text-emerald-500" : "text-stone-300"}>
-                    {done ? <CheckIcon /> : <FileIcon />}
-                  </span>
-                  <span className="truncate font-mono text-[11px]">{label}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Back button */}
-        <div className="px-3 pb-4">
+        <div className="mt-auto flex flex-col gap-2.5">
+          <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-wide text-[#A9A3D1] px-1">
+            MODEL
+            <select
+              value={selectedProvider}
+              onChange={(e) => setSelectedProvider(e.target.value)}
+              className="text-[13px] font-medium text-white bg-white/[0.06] border border-[#2E2856] rounded-xl px-3 py-2.5 focus:outline-none cursor-pointer"
+            >
+              {PROVIDERS.map((pr) => (
+                <option key={pr.value} value={pr.value} className="text-[#14112B]">{pr.label}</option>
+              ))}
+            </select>
+          </label>
+          {(
+            <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-wide text-[#A9A3D1] px-1" title="Makalenin atıf, kaynakça ve başlık biçimi. Makale yazıldıktan sonra da değiştirilebilir.">
+              {restyling ? "DERGİ BİÇİMİ · ÇEVRİLİYOR…" : "DERGİ BİÇİMİ"}
+              <select
+                value={journalStyle}
+                disabled={restyling || loading}
+                onChange={(e) => handleJournalChange(e.target.value)}
+                className="text-[13px] font-medium text-white bg-white/[0.06] border border-[#2E2856] rounded-xl px-3 py-2.5 focus:outline-none cursor-pointer disabled:opacity-50"
+              >
+                <option value="vancouver" className="text-[#14112B]">Vancouver (tıp)</option>
+                <option value="apa7" className="text-[#14112B]">APA 7 (sosyal bilimler)</option>
+                <option value="ieee" className="text-[#14112B]">IEEE (teknik)</option>
+              </select>
+            </label>
+          )}
           <button
             onClick={onBack}
-            className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-stone-500 hover:bg-stone-50 hover:text-stone-900 transition-all"
+            className="mt-1 text-[13px] text-[#C4BFE6] hover:text-white border border-[#2E2856] hover:border-[#4B4570] rounded-xl px-3 py-2.5 transition-colors cursor-pointer"
           >
-            <ArrowLeftIcon />
-            Faz Seçimine Dön
+            + Yeni araştırma
           </button>
         </div>
       </aside>
 
-      {/* ── Main and Preview Wrapper ── */}
+      {/* ── Sohbet ve önizleme ── */}
       <div className="flex-1 flex min-w-0 overflow-hidden">
-        <main className="flex-1 flex flex-col min-w-0 bg-white">
+        <main className="flex-1 flex flex-col min-w-0 border-r border-[#E4E2EE]">
 
-        {/* Header */}
-        <header className="flex items-center justify-between px-6 py-3.5 border-b border-stone-200 bg-white/95 backdrop-blur-sm sticky top-0 z-10 flex-shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-3">
-              <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center"
-                style={{ background: cfg.colorLight, color: cfg.color }}
-              >
-                <PhaseIcon phase={phase} />
-              </div>
-              <div>
-                <h2 className="text-sm font-black text-stone-900 leading-tight">{cfg.label}</h2>
-                <p className="text-[10px] text-stone-400 font-medium">
-                  {phase === "DISCOVER" && "Fikir → Araştırma sorusu"}
-                  {phase === "DESIGN" && "Soru → Çalışma protokolü"}
-                  {phase === "EXECUTE" && "Veri → İstatistiksel yorum"}
-                  {phase === "PUBLISH" && "Bulgular → Manuscript"}
-                </p>
-              </div>
-            </div>
-
-            <div className="w-px h-6 bg-stone-200 hidden md:block" />
-
-            <div className="flex items-center">
-              <select
-                value={selectedProvider}
-                onChange={(e) => setSelectedProvider(e.target.value)}
-                className="text-[11px] sm:text-xs font-semibold bg-stone-50 border border-stone-200 hover:border-stone-300 hover:bg-stone-100/50 text-stone-700 py-1.5 px-3 rounded-xl focus:outline-none cursor-pointer transition-all"
-              >
-                <option value="mock">🤖 Mock Modu (Simülasyon)</option>
-                <option value="ollama">💻 Yerel Yapay Zeka (Ollama)</option>
-                <option value="claude">🧡 Anthropic Claude</option>
-                <option value="gemini">✨ Google Gemini</option>
-                <option value="openai">🧠 OpenAI (GPT)</option>
-                <option value="grok">🖤 xAI Grok</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold"
-              style={{ background: cfg.colorLight, color: cfg.color }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: cfg.color }} />
-              {phase}
-            </span>
-            <span className="text-xs text-stone-400 font-medium">
-              {messages.filter(m => m.role === "user").length} mesaj
-            </span>
-          </div>
+        <header className="px-7 py-4 border-b border-[#E4E2EE] bg-white flex-shrink-0 flex flex-col gap-0.5">
+          <span className="text-xs font-semibold tracking-[1px] text-[#7C3AED]">
+            {currentIdx + 1}. ADIM · {cfg.label.toLocaleUpperCase("tr-TR")}
+          </span>
+          <span className="text-[15px] font-semibold">{stepSubtitle[phase]}</span>
         </header>
 
-        {/* Messages */}
+        {/* Mesajlar */}
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
+          <div className="max-w-3xl mx-auto px-7 py-7 flex flex-col gap-5">
             {messages.map(msg => (
               <div key={msg.id} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
 
-                {/* Avatar — nokta side */}
                 {msg.role === "nokta" && (
-                  <div
-                    className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-black flex-shrink-0 mt-0.5"
-                    style={{ background: cfg.color }}
-                  >
-                    U
-                  </div>
+                  <UstaMascot mood={msg.artifact ? "happy" : "normal"} size={44} />
                 )}
 
-                <div className={`flex flex-col gap-2.5 ${msg.role === "user" ? "items-end max-w-[72%]" : "items-start max-w-[80%]"}`}>
+                <div className={`flex flex-col gap-2.5 ${msg.role === "user" ? "items-end max-w-[72%]" : "items-start max-w-[85%] w-full"}`}>
 
-                  {/* Ethics warning */}
                   {msg.ethics_warning && (
                     <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 w-full">
                       <span className="text-amber-500 flex-shrink-0 mt-0.5"><WarningIcon /></span>
-                      <p className="text-sm text-amber-900 font-semibold leading-snug">
-                        ETİK KURUL HATIRLATMASI — Bu çalışma insan katılımcı içermektedir.
+                      <p className="text-sm text-amber-900 font-semibold leading-snug m-0">
+                        Etik kurul hatırlatması: Bu çalışma insan katılımcı içeriyor.
                       </p>
                     </div>
                   )}
 
-                  {/* Needs review */}
                   {msg.needs_review && (
                     <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 w-full">
                       <span className="text-amber-500 flex-shrink-0"><WarningIcon /></span>
-                      <p className="text-xs text-amber-800 font-medium">Önceki faz bağlamı eksik — needs_review: true</p>
+                      <p className="text-xs text-amber-800 font-medium m-0">Kontrol etmen gerekiyor: Bulgular gerçek veri yerine model projeksiyonuna dayanıyor ya da önceki adımın bilgisi doğrulanmalı.</p>
                     </div>
                   )}
 
-                  {/* Message bubble */}
                   <div
-                    className={`px-4 py-3 text-sm leading-relaxed ${
+                    className={`px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                       msg.role === "nokta"
-                        ? "bg-stone-50 border border-stone-200 rounded-2xl rounded-tl-sm text-stone-800"
-                        : "text-white rounded-2xl rounded-tr-sm"
+                        ? "bg-white border border-[#ECEAF4] rounded-2xl rounded-tl-[4px] text-[#2A2640]"
+                        : "bg-[#7C3AED] text-white rounded-2xl rounded-tr-[4px]"
                     }`}
-                    style={msg.role === "user" ? { background: cfg.color } : {}}
                   >
-                    {msg.content}
+                    {friendlyText(msg.content)}
                   </div>
 
-                  {/* Choices */}
                   {msg.choices && msg.choices.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {msg.choices.map(c => (
                         <button
                           key={c}
                           onClick={() => handleChoice(c)}
-                          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold border-2 bg-white hover:text-white transition-all duration-150"
-                          style={{ borderColor: cfg.color, color: cfg.color }}
-                          onMouseEnter={e => {
-                            (e.currentTarget as HTMLElement).style.background = cfg.color;
-                            (e.currentTarget as HTMLElement).style.color = "white";
-                          }}
-                          onMouseLeave={e => {
-                            (e.currentTarget as HTMLElement).style.background = "white";
-                            (e.currentTarget as HTMLElement).style.color = cfg.color;
-                          }}
+                          disabled={loading}
+                          className="px-3.5 py-2 rounded-xl text-[13px] font-semibold border border-[#DDD6FE] bg-white text-[#5B21B6] hover:bg-[#7C3AED] hover:text-white hover:border-[#7C3AED] transition-colors disabled:opacity-40 cursor-pointer"
                         >
                           {c}
                         </button>
@@ -644,66 +747,91 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
                     </div>
                   )}
 
-                  {/* Artifact block */}
-                  {msg.artifact && (
-                    <div className="w-full bg-stone-50 border border-stone-200 rounded-xl overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-stone-100">
-                        <div className="flex items-center gap-2">
-                          <span className="text-stone-400"><FileIcon /></span>
-                          <span className="text-xs font-bold text-stone-700">
-                            {msg.artifactLabel || phaseConfig[phase].artifact}
-                          </span>
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-100">
-                            Üretildi
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => {
-                            const text = typeof msg.artifact === "string"
-                              ? msg.artifact
-                              : JSON.stringify(msg.artifact, null, 2);
-                            handleCopy(text, msg.id);
-                          }}
-                          className="flex items-center gap-1.5 text-xs text-stone-400 hover:text-stone-700 border border-stone-200 px-2.5 py-1 rounded-lg transition-colors"
-                        >
-                          <CopyIcon />
-                          {copied === msg.id ? "Kopyalandı!" : "Kopyala"}
-                        </button>
-                      </div>
-                      <pre className="p-4 text-[11px] text-stone-600 overflow-x-auto max-h-60 overflow-y-auto whitespace-pre-wrap font-mono leading-relaxed">
-                        {typeof msg.artifact === "string"
-                          ? msg.artifact
-                          : JSON.stringify(msg.artifact, null, 2)}
-                      </pre>
+                  {msg.suggestions && msg.suggestions.length > 0 && (
+                    <div className="w-full rounded-xl border border-dashed border-[#DDD6FE] bg-white px-3.5 py-2.5">
+                      <p className="text-[11px] font-semibold text-[#6B6787] mb-1 m-0">Öneriler (tıklayınca mesaj kutusuna gelir)</p>
+                      <ul className="space-y-1 m-0 p-0 list-none">
+                        {msg.suggestions.map(sg => (
+                          <li key={sg}>
+                            <button
+                              onClick={() => setInput(sg)}
+                              className="text-left text-[13px] text-[#4B4766] hover:text-[#5B21B6] hover:underline cursor-pointer"
+                            >
+                              → {sg}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
 
-                  {/* Timestamp */}
-                  <span className="text-[10px] text-stone-400">
+                  {/* Adım çıktısı: okunabilir kart (makale yalnızca sağdaki önizlemede gösterilir) */}
+                  {msg.artifact && (msg.artifactLabel === "manuscript.md" && phase === "PUBLISH" ? (
+                    <div className="w-full bg-white border border-[#ECEAF4] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                      <span className="flex items-center gap-2.5 text-sm font-semibold">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#FB923C]" />
+                        Makale taslağı hazır
+                      </span>
+                      <button onClick={() => setEditorOpen(true)} className="text-[13px] font-semibold text-[#5B21B6] hover:underline cursor-pointer">Düzenle</button>
+                    </div>
+                  ) : (
+                    <div className="w-full bg-white border border-[#ECEAF4] rounded-2xl p-4 flex flex-col gap-3 shadow-[0_6px_20px_rgba(17,12,46,0.05)]">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm font-semibold">
+                          {ARTIFACT_NAMES[msg.artifactLabel || phaseConfig[phase].artifact] ?? msg.artifactLabel}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setSelectedHitlArtifact(msg.artifact);
+                              setHitlModalOpen(true);
+                            }}
+                            className="text-[13px] font-semibold text-[#5B21B6] bg-[#F1EBFF] hover:bg-[#E4D9FF] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                            title="Çıktıyı incele, düzelt ve onayla"
+                          >
+                            İncele ve düzenle
+                          </button>
+                          <button
+                            onClick={() => {
+                              const text = typeof msg.artifact === "string"
+                                ? msg.artifact
+                                : JSON.stringify(msg.artifact, null, 2);
+                              handleCopy(text, msg.id);
+                            }}
+                            className="flex items-center gap-1.5 text-xs text-[#6B6787] hover:text-[#14112B] border border-[#ECEAF4] px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                            title="Kopyala"
+                          >
+                            <CopyIcon />
+                            {copied === msg.id ? "Kopyalandı" : ""}
+                          </button>
+                        </div>
+                      </div>
+                      {typeof msg.artifact === "string" ? (
+                        <div className="text-[13px] text-[#3F3B5C] max-h-80 overflow-y-auto leading-relaxed space-y-1">
+                          {renderMarkdown(msg.artifact, false)}
+                        </div>
+                      ) : (
+                        <ArtifactSummary artifact={msg.artifact} />
+                      )}
+                    </div>
+                  ))}
+
+                  <span className="text-[10px] text-[#9A96B3]">
                     {msg.timestamp.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}
                   </span>
                 </div>
               </div>
             ))}
 
-            {/* Loading dots */}
             {loading && (
               <div className="flex gap-3">
-                <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-black flex-shrink-0 mt-0.5"
-                  style={{ background: cfg.color }}
-                >
-                  U
-                </div>
-                <div className="bg-stone-50 border border-stone-200 rounded-2xl rounded-tl-sm px-5 py-4">
-                  <div className="flex gap-1.5 items-center">
-                    {[0, 1, 2].map(i => (
-                      <div
-                        key={i}
-                        className="w-2 h-2 rounded-full animate-bounce"
-                        style={{ background: cfg.colorMid, animationDelay: `${i * 0.18}s` }}
-                      />
-                    ))}
+                <UstaMascot mood="think" size={44} />
+                <div className="bg-white border border-[#ECEAF4] rounded-2xl rounded-tl-[4px] px-4 py-3 flex flex-col gap-2.5 w-full max-w-[420px]">
+                  <span className="text-sm text-[#2A2640]">
+                    {phase === "PUBLISH" ? "Makaleni bölüm bölüm yazıyorum. Bu birkaç dakika sürebilir." : "Üzerinde çalışıyorum…"}
+                  </span>
+                  <div className="h-1.5 bg-[#EEEAF8] rounded-full overflow-hidden">
+                    <div className="usta-progress h-full w-1/3 rounded-full" style={{ background: "linear-gradient(90deg,#7C3AED,#FB923C)" }} />
                   </div>
                 </div>
               </div>
@@ -713,12 +841,10 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
           </div>
         </div>
 
-        {/* Input */}
-        <div className="px-6 py-4 border-t border-stone-200 bg-white flex-shrink-0">
+        {/* Mesaj kutusu */}
+        <div className="px-7 pt-3 pb-5 flex-shrink-0">
           <div className="max-w-3xl mx-auto">
-            <div
-              className="flex items-end gap-3 bg-stone-50 border border-stone-200 rounded-2xl px-4 py-3 transition-colors focus-within:border-stone-400 focus-within:bg-white"
-            >
+            <div className="flex items-end gap-2.5 bg-white border border-[#DDD6FE] rounded-2xl pl-4 pr-1.5 py-1.5 transition-colors focus-within:border-[#7C3AED]">
               <textarea
                 ref={inputRef}
                 rows={1}
@@ -729,138 +855,276 @@ export function ChatView({ phase, onBack, onPhaseChange }: Props) {
                   e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder="Mesajınızı yazın... (Enter ile gönder, Shift+Enter yeni satır)"
+                placeholder="Bir şey sor ya da değişiklik iste (Enter: gönder, Shift+Enter: yeni satır)"
                 disabled={loading}
-                className="flex-1 bg-transparent text-sm text-stone-900 placeholder-stone-400 resize-none focus:outline-none leading-relaxed min-h-[24px] max-h-40"
+                className="flex-1 bg-transparent text-sm text-[#14112B] placeholder-[#9A96B3] resize-none focus:outline-none leading-relaxed min-h-[24px] max-h-40 py-2.5"
                 style={{ overflow: "hidden" }}
               />
               <button
                 onClick={() => sendMessage(input)}
                 disabled={loading || !input.trim()}
-                className="flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-xl text-white transition-all duration-150 disabled:opacity-30 hover:opacity-90 active:scale-95"
-                style={{ background: cfg.color }}
+                aria-label="Gönder"
+                className="flex-shrink-0 w-[42px] h-[42px] flex items-center justify-center rounded-xl bg-[#7C3AED] text-white transition-all disabled:opacity-30 hover:bg-[#6D28D9] active:scale-95 cursor-pointer"
               >
                 <SendIcon />
               </button>
             </div>
-            <p className="text-[10px] text-stone-400 mt-2 text-center">
-              USTA constrained conversation kullanır — her yanıt somut seçenekler içerir.
-            </p>
           </div>
         </div>
       </main>
 
       {phase === "PUBLISH" && (
-        <section className="flex-1 flex flex-col min-w-0 transition-colors duration-200 bg-white text-stone-950 border-l border-stone-200">
-          {/* Header */}
-          <div className="px-5 py-4 flex items-center justify-between border-b border-stone-200 bg-stone-50">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-black tracking-wider uppercase opacity-90">
-                Canlı Makale Önizleme Paneli (IMRAD Manuscript View)
-              </span>
+        <section aria-label="Makale önizlemesi" className="flex-1 flex flex-col min-w-0 bg-[#ECEAF4]">
+          <div className="px-5 py-3 bg-white border-b border-[#E4E2EE] flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-sm font-semibold whitespace-nowrap">Makale önizlemesi</span>
+              <div className="flex rounded-[10px] bg-[#F4F3F8] p-[3px]">
+                {([
+                  ["preview", "Metin"],
+                  ["word", "Word görünümü"],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    onClick={() => setViewMode(mode)}
+                    disabled={!manuscriptText}
+                    className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-40 cursor-pointer ${
+                      viewMode === mode ? "bg-white text-[#14112B] shadow-sm" : "text-[#6B6787] hover:text-[#14112B]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="flex items-center gap-2">
-              {/* Copy Button */}
+              {(saveInfo || (manuscriptText && isDirty)) && (
+                <span className="text-[11px] text-[#6B6787] whitespace-nowrap">{saveInfo ?? "Kaydedilmemiş değişiklikler var"}</span>
+              )}
               <button
-                onClick={() => {
-                  navigator.clipboard.writeText(manuscriptText);
-                  setCopied("preview-copy");
-                  setTimeout(() => setCopied(null), 2000);
-                }}
+                onClick={() => setEditorOpen(true)}
                 disabled={!manuscriptText}
-                className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white border-transparent px-3 py-1.5 rounded-xl transition-all font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                className="whitespace-nowrap text-[13px] bg-[#7C3AED] hover:bg-[#6D28D9] text-white px-4 py-2 rounded-[10px] font-semibold disabled:opacity-40 cursor-pointer"
+                title="Makaleyi tam ekran, Word benzeri editörde düzenle"
               >
-                <CopyIcon />
-                {copied === "preview-copy" ? "Kopyalandı!" : "Metni Kopyala"}
+                Düzenle
+              </button>
+              {isDirty && (
+                <button
+                  onClick={() => handleSaveManuscript()}
+                  disabled={saving}
+                  className="whitespace-nowrap text-[13px] bg-[#14112B] hover:bg-black text-white px-4 py-2 rounded-[10px] font-semibold disabled:opacity-40 cursor-pointer"
+                >
+                  {saving ? "Kaydediliyor…" : "Kaydet"}
+                </button>
+              )}
+              <button
+                onClick={() => handleDownloadDocx()}
+                disabled={!manuscriptText || downloadingDocx}
+                className="whitespace-nowrap text-[13px] bg-white hover:bg-[#F6F5FB] text-[#14112B] border border-[#D4D2E0] px-4 py-2 rounded-[10px] font-semibold disabled:opacity-40 cursor-pointer"
+                title="Makaleyi Word (.docx) belgesi olarak indir"
+              >
+                {downloadingDocx ? "İndiriliyor…" : "Word indir"}
               </button>
             </div>
           </div>
 
-          {/* Content area */}
-          <div className="flex-grow overflow-y-auto p-6 font-sans">
-            {manuscriptText ? (
-              <div className="max-w-none space-y-4">
-                {renderMarkdown(manuscriptText, false)}
+          <div className="flex-grow min-h-0 overflow-y-auto p-6">
+            {manuscriptText && viewMode === "word" ? (
+              <div>
+                {wordLoading && <p className="text-xs text-[#6B6787] mb-3">Word belgesi hazırlanıyor…</p>}
+                {wordError && <p className="text-xs text-red-600 mb-3">{wordError}</p>}
+                <div ref={wordContainerRef} />
               </div>
+            ) : manuscriptText ? (
+              <article className="bg-white rounded-md shadow-[0_4px_24px_rgba(24,24,27,0.08)] px-11 py-10 font-serif-doc space-y-2">
+                {renderMarkdown(manuscriptText, false)}
+              </article>
             ) : (
-              <div className="h-full flex flex-col items-center justify-center text-center p-8 opacity-50">
-                <svg className="w-12 h-12 mb-3" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                </svg>
-                <p className="text-sm font-semibold">Makale henüz üretilmedi.</p>
-                <p className="text-xs mt-1">PUBLISH fazına geçerek makale taslağını oluşturun.</p>
+              <div className="h-full flex flex-col items-center justify-center text-center p-8 gap-3">
+                <UstaMascot variant="full" mood={loading ? "think" : "normal"} size={120} />
+                <p className="text-sm font-semibold text-[#14112B] m-0">Makale henüz yazılmadı</p>
+                <p className="text-[13px] text-[#6B6787] m-0 max-w-[300px]">Yazılmaya başlayınca burada sayfa sayfa görünecek.</p>
               </div>
             )}
           </div>
         </section>
       )}
+
+      {editorOpen && manuscriptText && (
+        <ManuscriptEditor
+          markdown={manuscriptText}
+          isDirty={isDirty}
+          saving={saving}
+          downloading={downloadingDocx}
+          onChange={setManuscriptText}
+          onSave={(md) => handleSaveManuscript(md)}
+          onDownload={(md) => handleDownloadDocx(md)}
+          onClose={() => setEditorOpen(false)}
+        />
+      )}
+
+      <HitlModal
+        isOpen={hitlModalOpen}
+        phase={phase}
+        artifact={selectedHitlArtifact || artifacts[phase]}
+        onClose={() => setHitlModalOpen(false)}
+        onSave={handleHitlSave}
+      />
     </div>
   </div>
   );
 }
 
-function renderMarkdown(text: string, isDark: boolean) {
+/** PUBLISH yanıtı için sohbet balonunda kısa özet (makalenin tamamı sağ panelde gösterilir) */
+function summarizePublish(response: any): string {
+  const audit = response?.auditReport || {};
+  const parts: string[] = [response?.message || "Makale taslağın hazır. Sağdaki önizlemede okuyabilir, Düzenle ile değiştirebilirsin."];
+  if (typeof audit.referenceCount === "number") {
+    parts.push(`Kaynakça: ${audit.referenceCount} doğrulanmış kaynak (PubMed).`);
+  }
+  const issues = (audit.citationIssues || []).length;
+  const warnings: string[] = audit.warnings || [];
+  if (issues > 0) parts.push(`Atıf denetimi: ${issues} sorun bulundu.`);
+  if (warnings.length > 0) parts.push(`Uyarılar: ${warnings.slice(0, 3).join(" • ")}`);
+  return parts.join(" ");
+}
+
+function splitTableRow(line: string): string[] {
+  let t = line.trim();
+  if (t.startsWith("|")) t = t.slice(1);
+  if (t.endsWith("|")) t = t.slice(0, -1);
+  return t.split("|").map((c) => c.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const cells = splitTableRow(line);
+  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+function renderMarkdown(text: string, isDark = false) {
   const lines = text.split("\n");
-  return lines.map((line, idx) => {
-    const trimmed = line.trim();
+  const out: React.ReactNode[] = [];
+  const textColor = isDark ? "text-stone-300" : "text-stone-700";
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const trimmed = lines[idx].trim();
+
+    // Markdown tablo: ardışık "|" satırlarını tek bir tabloda topla
+    if (trimmed.startsWith("|")) {
+      const rows: string[][] = [];
+      let j = idx;
+      while (j < lines.length && lines[j].trim().startsWith("|")) {
+        if (!isTableSeparator(lines[j])) rows.push(splitTableRow(lines[j]));
+        j++;
+      }
+      const [header, ...body] = rows;
+      out.push(
+        <div key={idx} className="overflow-x-auto my-4">
+          <table className={`w-full text-sm border-collapse ${textColor}`}>
+            <thead>
+              <tr>
+                {header.map((cell, c) => (
+                  <th key={c} className="border border-stone-300 bg-stone-100 px-3 py-1.5 text-left font-bold">
+                    {formatInlineMarkdown(cell)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {body.map((row, r) => (
+                <tr key={r}>
+                  {header.map((_, c) => (
+                    <td key={c} className="border border-stone-300 px-3 py-1.5">
+                      {formatInlineMarkdown(row[c] ?? "")}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      idx = j - 1;
+      continue;
+    }
+
     if (trimmed.startsWith("###")) {
-      return (
+      out.push(
         <h4 key={idx} className={`text-base font-bold mt-4 mb-2 tracking-tight ${isDark ? 'text-stone-200' : 'text-stone-800'}`}>
-          {trimmed.slice(3).trim()}
+          {trimmed.replace(/^#+/, "").trim()}
         </h4>
       );
+      continue;
     }
     if (trimmed.startsWith("##")) {
-      return (
+      out.push(
         <h3 key={idx} className={`text-lg font-black mt-6 mb-3 border-b pb-1 tracking-tight ${
           isDark ? 'text-stone-100 border-stone-800' : 'text-stone-900 border-stone-200'
         }`}>
           {trimmed.slice(2).trim()}
         </h3>
       );
+      continue;
     }
     if (trimmed.startsWith("#")) {
-      return (
+      out.push(
         <h2 key={idx} className={`text-xl font-black mt-8 mb-4 tracking-tight ${isDark ? 'text-white' : 'text-stone-900'}`}>
           {trimmed.slice(1).trim()}
         </h2>
       );
+      continue;
     }
-    if (trimmed.startsWith("-") || trimmed.startsWith("*")) {
-      const content = trimmed.slice(1).trim();
-      return (
-        <li key={idx} className={`ml-4 list-disc text-sm my-1 leading-relaxed ${isDark ? 'text-stone-300' : 'text-stone-700'}`}>
+    if (trimmed.startsWith(">")) {
+      const content = trimmed.replace(/^>\s?/, "").replace(/^\[!(WARNING|NOTE)\]\s*/i, "⚠️ ");
+      out.push(
+        <div key={idx} className="border-l-4 border-amber-400 bg-amber-50 px-3 py-1.5 my-1 text-sm text-amber-900">
+          {formatInlineMarkdown(content)}
+        </div>
+      );
+      continue;
+    }
+    if (/^[-*]\s+/.test(trimmed)) {
+      const content = trimmed.replace(/^[-*]\s+/, "");
+      out.push(
+        <li key={idx} className={`ml-4 list-disc text-sm my-1 leading-relaxed ${textColor}`}>
           {formatInlineMarkdown(content)}
         </li>
       );
+      continue;
     }
-    if (/^\d+\./.test(trimmed)) {
-      const dotIndex = trimmed.indexOf(".");
-      const content = trimmed.slice(dotIndex + 1).trim();
-      return (
-        <li key={idx} className={`ml-4 list-decimal text-sm my-1 leading-relaxed ${isDark ? 'text-stone-300' : 'text-stone-700'}`}>
-          {formatInlineMarkdown(content)}
-        </li>
+    const numbered = trimmed.match(/^(\d+)\.\s+(.*)$/);
+    if (numbered) {
+      out.push(
+        <div key={idx} className={`flex gap-2 ml-2 text-sm my-1 leading-relaxed ${textColor}`}>
+          <span className="font-semibold shrink-0">{numbered[1]}.</span>
+          <span>{formatInlineMarkdown(numbered[2])}</span>
+        </div>
       );
+      continue;
     }
     if (!trimmed) {
-      return <div key={idx} className="h-2" />;
+      out.push(<div key={idx} className="h-2" />);
+      continue;
     }
-    return (
-      <p key={idx} className={`text-sm my-2.5 leading-relaxed text-justify ${isDark ? 'text-stone-300' : 'text-stone-700'}`}>
+    out.push(
+      <p key={idx} className={`text-sm my-2.5 leading-relaxed text-justify ${textColor}`}>
         {formatInlineMarkdown(trimmed)}
       </p>
     );
-  });
+  }
+  return out;
 }
 
-function formatInlineMarkdown(text: string) {
-  const parts = text.split("**");
-  return parts.map((part, i) => {
-    if (i % 2 === 1) {
-      return <strong key={i} className="font-bold">{part}</strong>;
+function formatInlineMarkdown(text: string): React.ReactNode[] {
+  // **kalın** ve *italik* desteği
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).filter((t) => t !== "");
+  return tokens.map((tok, i) => {
+    if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
+      return <strong key={i} className="font-bold">{tok.slice(2, -2)}</strong>;
     }
-    return part;
+    if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
+      return <em key={i}>{tok.slice(1, -1)}</em>;
+    }
+    return tok;
   });
 }

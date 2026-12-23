@@ -36,7 +36,9 @@ export class ProviderFactory {
           break;
       }
     }
-    if (!activeModel) {
+    // USTA_MODEL_NAME yalnızca mock/ollama için genel yedektir; başka sağlayıcıya
+    // (ör. Claude'a "llama3") yanlış model adı gönderip 404 almamak için kullanılmaz.
+    if (!activeModel && ["mock", "ollama"].includes(activeProvider.toLowerCase())) {
       activeModel = process.env.USTA_MODEL_NAME || undefined;
     }
 

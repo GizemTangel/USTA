@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@nokta/orchestrator": "*",
+    "docx": "*",
     "zod": "^3.22.0"
   },
   "devDependencies": {

@@ -5,22 +5,27 @@
   "scripts": {
     "dev": "ts-node-dev --respawn src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "jest",
+    "evaluate": "node dist/scripts/evaluate.js"
   },
   "dependencies": {
-    "@nokta/orchestrator": "*",
-    "@nokta/discover": "*",
     "@nokta/design": "*",
+    "@nokta/discover": "*",
     "@nokta/execute": "*",
+    "@nokta/orchestrator": "*",
     "@nokta/publish": "*",
+    "cors": "^2.8.5",
+    "docx": "^9.15.1",
     "express": "^4.18.0",
-    "cors": "^2.8.5"
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
-    "typescript": "^5.4.0",
-    "@types/express": "^4.17.0",
     "@types/cors": "^2.8.0",
+    "@types/express": "^4.17.0",
     "@types/node": "^20.0.0",
-    "ts-node-dev": "^2.0.0"
+    "@types/sql.js": "^1.16.1",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.4.0"
   }
 }

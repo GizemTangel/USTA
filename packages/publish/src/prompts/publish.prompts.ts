@@ -28,7 +28,7 @@ KURALLAR:
 13. Results bölümü analysis-report.json içindeki primary_finding bilgisini içermeli.
 14. Discussion bölümü bulguyu temkinli yorumlamalı.
 15. Limitasyonlar açıkça belirtilmeli.
-16. "Devil's Advocate" (Şeytanın Avukatı) kuralı: Tartışma (Discussion) bölümünde, bulguların alternatif yorumlarını veya potansiyel metodolojik zayıflıkları eleştirel bir gözle ele alan bir alt paragraf yaz.
+16. Alternatif açıklamalar kuralı: Tartışma bölümünde "### Alternatif Açıklamalar ve Yanlılık Kaynakları" alt başlığı altında bulguların alternatif yorumlarını ve potansiyel metodolojik zayıflıkları eleştirel bir gözle ele al ("Şeytanın Avukatı" gibi gayriresmî ifadeler kullanma).
 17. LaTeX Kuralı: Matematiksel formül veya sembol yazarken mutlaka açılış ve kapanış dolar ($ veya $$) işaretlerinin dengeli ve doğru kapatıldığından emin ol.
 18. Atıf Kuralı: Metin içindeki iddiaları literatürdeki seed_papers referansları ile (Örn: [Yazar, Yıl]) destekle. Geçersiz veya boş kalmış "[?]" veya "[citation needed]" atıfları yazmaktan kaçın.
 

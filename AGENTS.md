@@ -1,56 +1,54 @@
-# USTA Multi-Agent Orkestrasyonu ve Sistem Rolleri
+# USTA: İnsan, Kodlama Ajanı ve Dil Modeli İş Birliği
 
-USTA projesi, insan araştırmacının klinik ve metodolojik vizyonunu, otonom kodlama ajanlarının mühendislik gücünü ve büyük dil modellerinin (LLM) akademik kabiliyetlerini harmanlayan çok katmanlı bir iş birliği sistemidir.
+USTA (Uzmanlık Sürecinde Tez Asistanı), araştırmacının klinik ve metodolojik kararlarını, kodlama ajanlarının mühendislik desteğini ve büyük dil modellerinin (LLM) yazım becerisini bir araya getiren bir sistemdir. Bu belge, bu üç aktörün rollerini ve sistemin modele bırakmadığı kuralları özetler.
 
 ---
 
-## 👥 İnsan-Makine İş Birliği ve Sistem Rolleri
-
-Sistemde sorumluluklar, her aktörün en güçlü olduğu alanlara göre dağıtılmıştır:
+## 👥 Roller
 
 ```mermaid
 graph LR
-    Human[İnsan Araştırmacı / Klinik Karar Alıcı] <--> Agent[Antigravity / Başmühendis Ajan]
-    Agent <--> LLM[Claude & Gemini / Akademik Motor]
+    Human[Araştırmacı · son karar ve etik sorumluluk] <--> Agent[Kodlama ajanları · geliştirme ve hata ayıklama]
+    Agent <--> LLM[Dil modelleri · metin üretimi]
 ```
 
-### 1. İnsan Araştırmacı (Klinik & Metodolojik Otorite)
+### 1. Araştırmacı (karar verici)
 
-- **Rolü:** Çalışmanın amacını belirler, girdileri sağlar ve platformun ürettiği artifact'leri (PICO, Araştırma Sorusu, Çalışma Deseni, İstatistiksel Bulgular) onaylar veya düzenler.
-- **Sınırları:** Platform klinik kararlar almaz; son onay ve etik sorumluluk her zaman insan araştırmacıya aittir.
+- Konuyu belirler, gerekirse gerçek analiz sonuçlarını girer ve her adımın çıktısını (PICO, araştırma sorusu, desen, örneklem, istatistiksel test, makale) inceler, düzeltir ve onaylar.
+- Sistem klinik karar vermez; son onay ve etik sorumluluk her zaman araştırmacıdadır.
 
-### 2. Antigravity (Sistem Yönetimi & Kodlama Ajanı)
+### 2. Kodlama ajanları (geliştirme)
 
-- **Rolü:** USTA projesinin tüm mimari, derleme, hata ayıklama (debug) ve dosya/state yönetim süreçlerini yönetir.
-- **Debug Sorumluluğu:**
-  - Express servis rotaları (`design.ts`, `execute.ts`, `publish.ts`) arasındaki hafıza kayıplarını (state persistence) çözer.
-  - Windows dosya sistemi üzerindeki çift eğik çizgili (`//`) dosya yollarının normalleştirilmesini sağlar.
-  - Kod kalitesinin ve orkestrasyon köprülerinin kesintisiz çalışmasını garanti eder.
+- Proje geliştirilirken Antigravity ve Claude Code gibi kodlama ajanlarından mimari, derleme, test ve hata ayıklama desteği alınmıştır.
+- Temel ilke: hatalar yalnızca görüldükleri konuya özgü değil, **kök nedeninden** ve her araştırma konusu için geçerli olacak biçimde düzeltilir. Her düzeltme Jest testleriyle korunur.
 
-### 3. LLM Katmanı (Akademik Çıktı Motoru)
+### 3. Dil modelleri (metin üretimi)
 
-- **Rolü:** Orkestratör üzerinden beslenen verileri (girdiler, istatistikler ve önceki faz bağlamları) kullanarak akademik kurallara uygun taslaklar üretir.
-- **Modeller:** `claude-haiku-4-5-20251001` (Birincil motor), `gpt-4o` ve yerel çalıştırılan `ollama` modelleri.
+- Orkestratör üzerinden gelen bağlamla (önceki adımların çıktıları, doğrulanmış kaynaklar, kullanıcının girdiği veriler) akademik metin üretir.
+- Sağlayıcılar: Claude (varsayılan `claude-opus-5-5`), OpenAI, Gemini, Grok, yerel Ollama (hassas veri modu) ve çevrimdışı Mock. Model `.env` içinden değiştirilebilir.
 
 ---
 
-## 🛡️ Entegrasyon Sınırları ve Token Yönetimi
+## 🛡️ Modele Bırakılmayan Kararlar
 
-Büyük dil modellerinin çıktı üretirken karşılaştığı kilitlenme ve yarıda kalma (truncation) problemleri USTA mimarisinde şu standartlarla çözülmüştür:
+Aşağıdaki kararlar dil modelinin yanıtından bağımsız olarak **kodla** verilir; model farklı bir değer döndürse bile ezilir.
 
-### 1. Çıktı Sınırları ve 4096 Token Limiti
+| Karar | Nerede | Kural |
+| --- | --- | --- |
+| Örneklem büyüklüğü | `packages/design` | Güç analiziyle hesaplanır; metindeki tüm örneklem sayıları bu değere eşitlenir. |
+| Kaynaklar | `packages/discover` | Yalnızca PubMed'de PMID/DOI'si doğrulanan makaleler kaynakçaya girer. |
+| Atıf sırası ve kaynakça | `packages/publish` | Her `[n]` atfı doğrulanmış bir kaynağa bağlanır; atıf yapılmayan kaynak listeye alınmaz. |
+| Gerçek veri mi, tahmin mi? | `packages/execute/src/provenance.ts` | Kullanıcının mesajında gerçek istatistiksel sonuç (test istatistiği veya etki büyüklüğü ile p/GA, ya da iki grup için ortalama ± SS) varsa `user_supplied`, yoksa `projected`. Test türünden bağımsızdır ve Türkçe ondalık virgülünü tanır. |
+| Sonuç uydurmama | `packages/publish` | `projected` durumda makale bulgu içermez; yalnızca analiz planı ve beklenen bulgular çerçevesi yazılır. |
 
-- **Kısıt:** Claude ve benzeri gelişmiş modeller tek seferde maksimum 4096 output token üretebilmektedir. Devasa ve kontrolsüz metin üretim talepleri, makalenin en kritik yerinde (Discussion veya Conclusion) üretimin kesilmesine yol açar.
-- **USTA Çözümü (Kompakt Şablon):** PUBLISH fazında Claude'dan 1500-1800 kelime aralığında kompakt bir çıktı talep edilmektedir. Bölüm bazlı kelime sınırları prompt seviyesinde dikte edilmiştir:
-  - **Giriş (Introduction):** Maksimum 300 kelime.
-  - **Yöntem (Methods):** Maksimum 400 kelime (sample_size ve study_design harmanlanmış).
-  - **Bulgular (Results):** Maksimum 400 kelime (Odds Ratio ve p-değeri harmanlanmış).
-  - **Tartışma (Discussion):** Maksimum 400 kelime (Devil's Advocate zayıflık alt paragrafıyla beraber).
-  - **Sonuç (Conclusion):** Maksimum 150 kelime.
+---
 
-### 2. JSON Yapısı ve Karakter Sanitasyonu
+## ✂️ Uzun Metin ve Çıktı Sınırı
 
-- **Problem:** LLM'lerden gelen JSON çıktılarının veya Markdown gövdelerinin içerisinde yer alan ham ters eğik çizgiler (`\`), tırnaklar (`"`) ve LaTeX matematik delimiter'ları (`$`, `$$`) standart JSON parse (`JSON.parse`) işlemlerini kilitler veya çökertir.
-- **USTA Çözümü:**
-  - **Kaçış Karakteri Temizliği (Sanitization):** Modelden gelen ham veriler, `repairAndParseJSON` süzgecine girmeden önce tırnak ve ters eğik çizgilerden backend içindeki regex metotlarıyla arındırılır.
-  - **Doğrulama (`repairAndParseJSON`):** `@nokta/orchestrator` altında yer alan JSON tamir mekanizması, yapısal hataları (eksik süslü parantezler, arkada kalan virgüller) otomatik olarak onararak sistemin hata fırlatmasını engeller.
+- Makale tek çağrıda değil, **bölüm bölüm** yazılır (Özet, Giriş, Yöntem, Beklenen Bulgular/Bulgular, Tartışma, Sonuç). Böylece tek çağrının çıktı sınırına takılıp metnin yarıda kesilmesi önlenir.
+- Her bölümün hedef uzunluğu ve kalite kuralları [`doc/project_text_template.md`](doc/project_text_template.md) dosyasındadır. Kuralı ihlal eden bölüm bir kez yeniden üretilir.
+- Claude çağrılarında çıktı sınırı `ANTHROPIC_MAX_TOKENS` ile ayarlanır (varsayılan 8000). Yanıt sınırda kesilirse sunucu günlüğüne uyarı yazılır.
+
+## 🔧 JSON Onarımı
+
+Model çıktılarındaki ters eğik çizgi, tırnak, LaTeX işaretleri, eksik parantez ve sondaki virgüller `@nokta/orchestrator` içindeki `repairAndParseJSON` ile onarılır. Onarılamayan yanıt kullanıcıya anlaşılır bir hata olarak döner; uygulama çökmez.

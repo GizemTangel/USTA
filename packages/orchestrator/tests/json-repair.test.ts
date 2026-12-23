@@ -88,3 +88,14 @@ describe("repairAndParseJSON", () => {
     expect(parsed.path_unescaped).toBe("C:\\Users\\Name");
   });
 });
+
+describe("HTML karakter kodları", () => {
+  it("model çıktısındaki &#39; ve &amp; kodlarını düz metne çevirir, JSON yapısını korur", () => {
+    const { repairAndParseJSON, decodeHtmlEntities } = require("../src/utils/json-repair");
+    const out = repairAndParseJSON('{"artifact": "Pilates&#39;in etkisi &amp; ağrı", "choices": ["A &quot;B&quot;"]}');
+    expect(out.artifact).toBe("Pilates'in etkisi & ağrı");
+    expect(out.choices[0]).toBe('A "B"');
+    expect(decodeHtmlEntities("x &lt; 0.05")).toBe("x < 0.05");
+  });
+});
+

@@ -1,44 +1,39 @@
-# USTA Akademik Makale (IMRAD) Şablon ve Metodoloji Kılavuzu
+# USTA Makale Taslağı Şablonu ve Yazım Kuralları
 
-Bu kılavuz, USTA platformu tarafından üretilen IMRAD (Introduction, Methods, Results, and Discussion) formatındaki makale taslaklarının (`manuscript.md`) akademik yazım standartlarını, metodolojik yapısını ve kelime dağılımlarını tanımlamaktadır.
-
----
-
-## 📈 IMRAD Makale Yapısı ve Bölüm Kuralları
-
-Makale taslağı, toplamda **1500-1800 kelime** arasında, kompakt ve akademik olarak en yoğun cümle yapısıyla üretilir. Bölümlerin şablon ve içerik kuralları aşağıda detaylandırılmıştır:
-
-### 1. ## Giriş (Introduction) — *Hedef: Maksimum 300 Kelime*
-- **Klinik Bağlam:** Araştırılan klinik problemin (örneğin Tip 2 diyabet ve sigara kullanımının dental implant başarısı üzerindeki etkisi) önemi ve genel kuramsal temelleri tanımlanır.
-- **Literatür Boşluğu (Research Gap):** Mevcut literatürün sınırlılıkları (örneğin kombine etkinin belirli popülasyonlarda çalışılmamış olması) nesnel olarak vurgulanır.
-- **Çalışmanın Amacı:** Çalışmanın birincil amacı ve test edilecek hipotezler net bir soru-cevap mantığıyla aktarılır.
-
-### 2. ## Yöntem (Methods) — *Hedef: Maksimum 400 Kelime*
-- **Araştırma Deseni:** `design.json` içerisinde tanımlanan çalışma tasarımı (örn: kesitsel, kohort, retrospektif) belirtilir.
-- **Örneklem ve Popülasyon:** Dahil etme ve hariç tutma kriterleri, `sample_size` örneklem büyüklüğü gerekçelendirilmeden metodolojik dille yazılır.
-- **Veri Toplama:** Kullanılan veri toplama araçları, klinik ölçümler veya standart ölçekler (örn: OHIP-14) tanımlanır.
-- **İstatistiksel Analiz Planı:** Hipotez testlerinde kullanılan analiz modelleri (örn: ikili lojistik regresyon) ve p-değeri anlamlılık sınırları belirtilir.
-
-### 3. ## Bulgular (Results) — *Hedef: Maksimum 400 Kelime*
-- **Demografik Veriler:** Örneklemin demografik ve klinik temel özellikleri sunulur.
-- **Birincil Bulgular:** Lojistik regresyon Odds Ratio (OR), %95 Güven Aralığı (CI) ve p-değeri istatistikleri metin içinde tam olarak verilir.
-- **Alt Grup Analizleri:** Bağımsız değişkenler ile bağımlı çıktı değişkeni (örn: dental implant başarısı) arasındaki ilişkiler ve anlamlılık düzeyleri raporlanır.
-- **Not:** Bu bölüme uydurma veri eklenmez; yalnızca `analysis-report.json` içindeki bulgular harmanlanır.
-
-### 4. ## Tartışma (Discussion) — *Hedef: Maksimum 400 Kelime*
-- **Karşılaştırmalı Analiz:** Elde edilen bulgular literatürdeki önceki bulgularla karşılaştırılır.
-- **Şeytanın Avukatı (Devil's Advocate) Kuralı:** Bulguların alternatif yorumları, potansiyel metodolojik zayıflıklar ve karıştırıcı (confounding) faktörler eleştirel bir gözle ele alınır.
-- **Sınırlılıklar:** Çalışmanın retrospektif veya tek merkezli olması gibi metodolojik sınırlılıklar açıkça belirtilir.
-
-### 5. ## Sonuç (Conclusion) — *Hedef: Maksimum 150 Kelime*
-- **Ana Çıkarım:** Araştırma sorusuna verilen nihai istatistiksel yanıt özetlenir.
-- **Klinik Öneriler:** Bulguların klinik pratiğe veya gelecekteki akademik araştırmalara nasıl katkı sağlayacağı temkinli bir dille önerilir.
+Bu belge, USTA'nın Yayınla adımında ürettiği makale taslağının (`manuscript.md`) yapısını, bölüm uzunluklarını ve kalite kurallarını tanımlar. Kurallar `packages/publish/src/section-generator.ts` içindeki istemlerde ve deterministik denetimlerde uygulanır.
 
 ---
 
-## 🔬 Metodolojik Tasarım Standartları ve Kalite Kuralları
+## Üretim Yöntemi
 
-1. **LaTeX Matematik Delimiter'ları:** Matematiksel semboller ve formüller yazılırken mutlaka açılış ve kapanış dolar ($ veya $$) işaretlerinin dengeli kapatıldığından emin olunmalıdır.
-2. **Klinik Karar Verme:** Sistem istatistiksel ve metodolojik yorum yapar; hekim yerine tanı koyan veya tedavi öneren klinik kararlar içermez.
-3. **Temkinli Dil (Hedging):** İstatistiksel bulgular kesin doğrular gibi değil, "ilişkili olabileceği saptanmıştır", "etkileyebileceği değerlendirilmektedir" gibi temkinli akademik dille tartışılmalıdır.
-4. **DOI ve Atıf Yönetimi:** Metin içindeki tüm iddialar literatürdeki seed_papers referansları ile (Örn: [Yazar, Yıl]) desteklenmeli, boş kalmış "[?]" veya "[citation needed]" atıflar kullanılmamalıdır.
+Makale tek çağrıda değil, **bölüm bölüm** yazılır. Her bölüm önceki adımların çıktılarını (`idea.md`, `design.json`, `analysis-report.json`) bağlam olarak alır. Kural ihlali bulunan bölüm bir kez yeniden üretilir. Ardından atıf denetimi, tutarlılık düzeltmeleri ve dergi biçimi (Vancouver, APA 7, IEEE) uygulanır.
+
+Kullanıcı gerçek analiz sonuçlarını girip girmediğine göre iki mod vardır:
+
+- **Protokol modu (veri yok):** Yöntem gelecek zaman kipinde yazılır, Bulgular yerine "Beklenen Bulgular ve Analiz Planı" bölümü yer alır ve hiçbir sonuç uydurulmaz.
+- **Bulgu modu (veri var):** Bulgular yalnızca kullanıcının girdiği sayılarla (n, ortalama ± SS, t/F/χ²/r gibi test istatistikleri, OR/RR/HR, Cohen d gibi etki büyüklükleri, %95 GA, p) yazılır. Verinin gerçek olup olmadığına kod karar verir (`packages/execute/src/provenance.ts`); Türkçe ondalık virgülü de tanınır.
+
+## Bölümler ve Hedef Uzunluklar
+
+| Bölüm | Protokol modu | Bulgu modu | İçerik |
+| --- | --- | --- | --- |
+| Özet ve Anahtar Kelimeler | 200-250 kelime | 200-250 kelime | Yapılandırılmış özet (en fazla 250 kelime, uzunsa bir kez kısaltılır), 3-5 anahtar kelime. Atıf ve yer tutucu içermez. |
+| Giriş | 400-600 kelime | 400-600 kelime | Klinik bağlam, PubMed'de doğrulanmış kaynaklara dayalı literatür boşluğu, amaç ve hipotez. |
+| Yöntem | 600-950 kelime | 500-700 kelime | Desen, katılımcılar ve ölçütler, güç analiziyle örneklem, ölçekler, sonuç ölçütleri, istatistiksel analiz. |
+| Beklenen Bulgular ve Analiz Planı / Bulgular | 250-400 kelime | 400-600 kelime | Protokolde raporlama çerçevesi ve tablo şablonları; bulgu modunda yalnızca girilen veriler. |
+| Tartışma | 500-700 kelime | 500-700 kelime | Literatürle karşılaştırma, alternatif açıklamalar, karıştırıcı etkenler, sınırlılıklar. |
+| Sonuç | 100-150 kelime | 150-250 kelime | Protokolde yalnızca planlanan katkı; bulgu modunda temkinli ana çıkarım. |
+| Kaynaklar | Otomatik | Otomatik | Atıf sırasına göre kodla oluşturulur; atıf yapılmayan kaynak listeye alınmaz. |
+
+Toplam uzunluk genellikle 2500-3500 kelimedir. İngilizce özet üretilmez.
+
+## Kalite Kuralları
+
+1. **Uydurma sonuç yok:** Veri girilmemişse Yöntem dışı bölümlerde istatistik değeri (p, OR, GA, ortalama vb.) ve "bulunmuştur" gibi geçmiş zamanlı sonuç ifadesi yer alamaz.
+2. **Örneklem tutarlılığı:** Metindeki tüm örneklem sayıları güç analiziyle hesaplanan değere eşitlenir.
+3. **Atıflar:** Her [n] atfı doğrulanmış bir kaynağa bağlanır; "[?]" veya "[citation needed]" kullanılmaz.
+4. **Yer tutucular:** Araştırmacının karar vermesi gereken değerler `[Öneri: ...]`, doğrulanması gerekenler `[Varsayım: ...]` olarak yalnızca Yöntem'de ve her biri en fazla bir kez kullanılır; makalenin sonunda "Tamamlanması Gereken Bilgiler" listesinde toplanır.
+5. **Tekrar yasağı:** Yöntem'de yazılan analiz ayrıntıları sonraki bölümlerde tekrarlanmaz.
+6. **Tablo ve şekiller:** Metinde anılan her tablo/şekil için şablon verilir.
+7. **Temkinli dil:** Bulgular kesin doğrular gibi değil, temkinli akademik dille tartışılır; sistem klinik tanı veya tedavi önerisi yapmaz.
+8. **Araştırmacı onayı:** Taslak, araştırmacı tarafından incelenip onaylanmadan gönderilmemelidir.

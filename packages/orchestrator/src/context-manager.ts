@@ -2,6 +2,27 @@ import * as fs from "fs";
 import * as path from "path";
 import { z } from "zod";
 
+export const SeedPaperSchema = z.object({
+  title: z.string(),
+  doi: z.string().optional(),
+  authors: z.array(z.string()).optional(),
+  year: z.number().optional(),
+  citations: z.number().optional(),
+  pmid: z.string().optional(),
+  journal: z.string().optional(),
+  journal_abbrev: z.string().optional(),
+  volume: z.string().optional(),
+  issue: z.string().optional(),
+  pages: z.string().optional(),
+  abstract: z.string().optional(),
+  publication_types: z.array(z.string()).optional(),
+  url: z.string().optional(),
+  source: z.enum(["pubmed", "mock"]).optional(),
+  verified: z.boolean().optional(),
+});
+
+export type SeedPaper = z.infer<typeof SeedPaperSchema>;
+
 export const ProjectMemorySchema = z.object({
   project_id: z.string(),
   current_phase: z.enum(["DISCOVER", "DESIGN", "EXECUTE", "PUBLISH"]),
@@ -24,9 +45,16 @@ export const ProjectMemorySchema = z.object({
     .default({}),
 
   gap_score: z.number().optional().nullable().default(null),
+  seed_papers: z.array(SeedPaperSchema).optional().nullable().default(null),
   evidence_table: z.array(z.any()).optional().nullable().default(null),
   manuscript_outline: z.array(z.any()).optional().nullable().default(null),
   audit_report: z.any().optional().nullable().default(null),
+  data_provenance: z
+    .enum(["user_supplied", "projected"])
+    .optional()
+    .nullable()
+    .transform((val) => val ?? "projected")
+    .default("projected"),
 });
 
 export type ProjectMemory = z.infer<typeof ProjectMemorySchema>;
@@ -87,9 +115,11 @@ export class ContextManager {
         manuscript_md: null,
       },
       gap_score: null,
+      seed_papers: null,
       evidence_table: null,
       manuscript_outline: null,
       audit_report: null,
+      data_provenance: "projected",
     };
 
     this.write(initial);

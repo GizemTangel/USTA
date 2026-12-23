@@ -1,4 +1,19 @@
 node_modules/
 dist/
-output/
 .env
+.env.*
+!.env.example
+output/
+*.log
+.DS_Store
+coverage/
+
+# Yerel veritabanı ve geçici dosyalar
+*.db
+*.sqlite
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

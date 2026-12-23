@@ -1,73 +1,31 @@
-# React + TypeScript + Vite
+# USTA Web Arayüzü
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+USTA'nın React 19 + TypeScript + Vite + Tailwind CSS 4 ile yazılmış arayüzüdür. Proje hakkında ayrıntılı bilgi için kök dizindeki [README](../../README.md) dosyasına bakın.
 
-Currently, two official plugins are available:
+## Çalıştırma
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Kök dizinden API ile birlikte başlatmak önerilir:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Yalnızca arayüzü başlatmak için (API'nin http://localhost:3001 adresinde çalışıyor olması gerekir):
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm run dev -w web
 ```
+
+## Klasörler
+
+- `src/App.tsx`: ana sayfa ile çalışma ekranı arasındaki geçiş, model seçimi
+- `src/components/PhaseSelector.tsx`: ana sayfa ("Araştırmanda hangi noktadasın?")
+- `src/components/ChatView.tsx`: adımlar, sohbet ve makale önizlemesi
+- `src/components/ArtifactSummary.tsx`: adım çıktılarını ham JSON yerine okunabilir kart olarak gösterir
+- `src/components/ProjectsPanel.tsx`: kayıtlı projeler listesi
+- `src/components/UstaMascot.tsx` ve `ustaMascotSvg.ts`: Usta maskotu (normal, düşünüyor, seviniyor hâlleri; SVG)
+- `src/components/ManuscriptEditor.tsx`: TipTap tabanlı makale editörü
+- `src/components/HitlModal.tsx`: çıktıları inceleme, düzeltme ve onaylama penceresi
+- `src/providers.ts`: seçilebilen yapay zekâ sağlayıcıları
+- `src/api.ts`: API istemcisi
+- `src/index.css`: tema, renkler ve maskot animasyonları (hareket azaltma tercihine uyar)

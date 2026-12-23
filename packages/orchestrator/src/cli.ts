@@ -43,10 +43,76 @@ function handleError(err: any): never {
   }
 }
 
+
+async function runPublishPhase(opts: {
+  provider: AIProvider;
+  ideaContent: string;
+  design: any;
+  analysis: any;
+  outputPath: string;
+  memory?: { seed_papers?: any; evidence_table?: any; data_provenance?: string } | null;
+}) {
+  const {
+    generateManuscriptSectionBySection,
+    auditManuscript,
+    validateImradStructure,
+    convertMarkdownToDocx,
+  } = await import("@nokta/publish");
+
+  const dataProvenance: "user_supplied" | "projected" =
+    opts.analysis?.data_provenance || opts.memory?.data_provenance || "projected";
+
+  const manuscript = await generateManuscriptSectionBySection(
+    {
+      ideaContent: opts.ideaContent,
+      design: opts.design,
+      analysis: opts.analysis,
+      seedPapers: opts.memory?.seed_papers || null,
+      evidenceTable: opts.memory?.evidence_table || opts.design?.evidence_table || null,
+      dataProvenance,
+    },
+    opts.provider,
+    (section) => console.log(`  · ${section} bölümü üretildi`)
+  );
+
+  if (!validateImradStructure(manuscript)) {
+    console.warn("⚠️  IMRAD yapısı eksik bölüm içeriyor.");
+  }
+
+  const dir = path.dirname(opts.outputPath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(opts.outputPath, manuscript, "utf-8");
+
+  try {
+    const docxPath = path.join(dir, path.basename(opts.outputPath, path.extname(opts.outputPath)) + ".docx");
+    fs.writeFileSync(docxPath, await convertMarkdownToDocx(manuscript));
+    console.log(`✓ DOCX → ${docxPath}`);
+  } catch (docxErr: any) {
+    console.warn(`⚠️  DOCX üretilemedi: ${docxErr?.message ?? docxErr}`);
+  }
+
+  const auditReport = auditManuscript(manuscript);
+  if (auditReport.citationIssues.length > 0) {
+    console.warn(`⚠️  CITATION AUDITOR WARNING: ${auditReport.citationIssues.length} adet atıf sorunu saptandı.`);
+  }
+  if (auditReport.latexMathIssues.length > 0) {
+    console.warn(`⚠️  LATEX AUDITOR WARNING: Kapatılmamış LaTeX delimiter'ları saptandı.`);
+  }
+  return { manuscript, auditReport };
+}
+
+function parseJsonFile(content: string): any {
+  try {
+    return JSON.parse(content);
+  } catch {
+    return repairAndParseJSON(content);
+  }
+}
+
 program
   .name("USTA")
   .description("Academic research lifecycle orchestration system (USTA)")
-  .version("0.1.0");
+  .version("1.0.0");
 
 program
   .command("discover")
@@ -77,6 +143,7 @@ program
           manuscript_md: existing?.artifacts?.manuscript_md ?? null,
         },
         gap_score: result.gap_score ?? null,
+        seed_papers: result.seed_papers ?? existing?.seed_papers ?? null,
         evidence_table: existing?.evidence_table ?? null,
         manuscript_outline: existing?.manuscript_outline ?? null,
         audit_report: existing?.audit_report ?? null,
@@ -154,7 +221,7 @@ program
       const provider = resolveProvider(opts.provider, opts.model);
       const analysisInput = readFile(opts.input);
       const context = opts.context ? readFile(opts.context) : undefined;
-      if (!context) console.log("⚠️  Önceki faz bağlamı eksik — needs_review: true");
+      if (!context) console.log("⚠️  Önceki faz bağlamı bulunamadı — inceleme gerekiyor (needs_review)");
       const prompt = buildExecutePrompt(analysisInput, context);
       console.log("EXECUTE fazı başlatılıyor...");
       const raw = await provider.complete(prompt);
@@ -199,29 +266,20 @@ program
   .option("--memory <path>", "project-memory.json yolu", "output/project-memory.json")
   .action(async (opts) => {
     try {
-      const { buildPublishPrompt, assembleManuscript, validateImradStructure, auditManuscript } = await import("@nokta/publish");
       const provider = resolveProvider(opts.provider, opts.model);
       const idea = readFile(opts.idea);
-      const design = readFile(opts.design);
-      const analysis = readFile(opts.analysis);
-      const prompt = buildPublishPrompt({ idea, design, analysis });
-      console.log("PUBLISH fazı başlatılıyor...");
-      const raw = await provider.complete(prompt);
-      let parsed: any;
-      try { parsed = repairAndParseJSON(raw.content); } catch { throw new ArtifactMissingError(); }
-      if (!parsed.artifact) throw new ArtifactMissingError();
-      if (!validateImradStructure(parsed.artifact)) {
-        console.warn("⚠️  IMRAD yapısı eksik bölüm içeriyor.");
-      }
-      assembleManuscript(parsed.artifact, opts.output);
-      
-      const auditReport = auditManuscript(parsed.artifact);
-      if (auditReport.citationIssues.length > 0) {
-        console.warn(`⚠️  CITATION AUDITOR WARNING: ${auditReport.citationIssues.length} adet atıf sorunu saptandı.`);
-      }
-      if (auditReport.latexMathIssues.length > 0) {
-        console.warn(`⚠️  LATEX AUDITOR WARNING: Kapatılmamış LaTeX delimiter'ları saptandı.`);
-      }
+      const design = parseJsonFile(readFile(opts.design));
+      const analysis = parseJsonFile(readFile(opts.analysis));
+      const memoryForInputs = new ContextManager(opts.memory).read();
+      console.log("PUBLISH fazı başlatılıyor (bölüm bölüm üretim)...");
+      const { auditReport } = await runPublishPhase({
+        provider,
+        ideaContent: idea,
+        design,
+        analysis,
+        outputPath: opts.output,
+        memory: memoryForInputs,
+      });
 
       const cm = new ContextManager(opts.memory);
       const existing = cm.read();
@@ -262,7 +320,6 @@ program
       const { formulateResearchQuestion, assembleIdeaMd } = await import("@nokta/discover");
       const { buildDesignPrompt, assembleDesignJson } = await import("@nokta/design");
       const { buildExecutePrompt, assembleAnalysisReport } = await import("@nokta/execute");
-      const { buildPublishPrompt, assembleManuscript, validateImradStructure, auditManuscript } = await import("@nokta/publish");
 
       const provider = resolveProvider(opts.provider, opts.model);
       const input = readFile(opts.input);
@@ -295,25 +352,20 @@ program
       console.log(`✓ analysis-report.json → ${analysisPath}`);
 
       // PUBLISH
-      console.log("\n[4/4] PUBLISH fazı başlatılıyor...");
-      const publishPrompt = buildPublishPrompt({
-        idea: discoverResult.artifact!,
-        design: JSON.stringify(designParsed.artifact),
-        analysis: JSON.stringify(executeParsed.artifact),
+      console.log("\n[4/4] PUBLISH fazı başlatılıyor (bölüm bölüm üretim)...");
+      const { auditReport } = await runPublishPhase({
+        provider,
+        ideaContent: discoverResult.artifact!,
+        design: designParsed.artifact,
+        analysis: { ...executeParsed.artifact, data_provenance: "projected" },
+        outputPath: manuscriptPath,
+        memory: {
+          seed_papers: discoverResult.seed_papers ?? null,
+          evidence_table: designParsed.artifact?.evidence_table ?? null,
+          data_provenance: "projected",
+        },
       });
-      const publishRaw = await provider.complete(publishPrompt);
-      let publishParsed: any;
-      try { publishParsed = repairAndParseJSON(publishRaw.content); } catch { throw new ArtifactMissingError(); }
-      if (!publishParsed.artifact) throw new ArtifactMissingError();
-      if (!validateImradStructure(publishParsed.artifact)) console.warn("⚠️  IMRAD yapısı eksik bölüm içeriyor.");
-      assembleManuscript(publishParsed.artifact, manuscriptPath);
       console.log(`✓ manuscript.md → ${manuscriptPath}`);
-
-      // Audit manuscript
-      const auditReport = auditManuscript(publishParsed.artifact);
-      if (auditReport.citationIssues.length > 0) {
-        console.warn(`⚠️  CITATION AUDITOR WARNING: Metinde eksik atıflar saptandı.`);
-      }
 
       // MEMORY
       const cm = new ContextManager(memoryPath);
@@ -332,6 +384,7 @@ program
           manuscript_md: manuscriptPath,
         },
         gap_score: discoverResult.gap_score ?? null,
+        seed_papers: discoverResult.seed_papers ?? null,
         evidence_table: designParsed.artifact?.evidence_table ?? null,
         manuscript_outline: designParsed.artifact?.manuscript_outline ?? null,
         audit_report: auditReport ?? null,

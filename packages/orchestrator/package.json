@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:cli": "tsc -p tsconfig.cli.json",
     "test": "jest --config jest.config.js"
   },
   "dependencies": {

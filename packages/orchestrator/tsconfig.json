@@ -2,8 +2,14 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "commonjs",
-    "lib": ["ES2022", "DOM"],
-    "types": ["node", "jest"],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "types": [
+      "node",
+      "jest"
+    ],
     "declaration": true,
     "strict": true,
     "esModuleInterop": true,
@@ -14,9 +20,18 @@
     "outDir": "dist",
     "baseUrl": ".",
     "paths": {
-      "@nokta/orchestrator": ["src/index.ts"]
+      "@nokta/orchestrator": [
+        "src/index.ts"
+      ]
     }
   },
-  "include": ["src/**/*"],
-  "exclude": ["dist", "node_modules", "tests"]
+  "include": [
+    "src/**/*"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "tests",
+    "src/cli.ts"
+  ]
 }
