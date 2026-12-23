@@ -8,11 +8,6 @@ _Bir noktadan makaleye: nokta kadar küçük bir araştırma fikrini PubMed'de d
 
 ---
 
-## 📺 Canlı Önizleme & Tanıtım
-
-[![USTA Platform Walkthrough](https://img.shields.io/badge/USTA-Video__Walkthrough-red?style=for-the-badge&logo=youtube)](https://youtu.be/5n0VtmWZDA0)
-
----
 
 ## ✨ Öne Çıkan Özellikler
 
